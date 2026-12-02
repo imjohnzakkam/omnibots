@@ -134,3 +134,9 @@ Requires Node 22.18 or newer (TypeScript runs directly, with built-in `node:sqli
 - **Limits today:** one host, two concurrent runs, and the main display only. Computer use needs the Air awake and unlocked. Some harness requests aren't relayed yet: Claude's multiple-choice questions (it's told to ask in text) and Codex's requests for extra permissions (refused).
 - **Next:** API-key fallback when a subscription limit is hit (keys in Keychain, subscription first), file explorer and terminal, passkeys, more adapters (Hermes, Ollama), access without Tailscale (Cloudflare Tunnel + Access), and the MacBook Pro as a second host.
 - **Housekeeping:** this folder isn't in git yet.
+
+---
+
+## License
+
+omnibots is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attributions. The omnibots name and logo are not covered by the license; forks should use their own name.

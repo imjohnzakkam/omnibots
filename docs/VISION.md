@@ -92,7 +92,7 @@ omnibots needs a single, recognisable presence, because it's the thing that talk
 
 ## Before going open source
 
-- **License:** your call. Apache-2.0 includes a patent grant and is common for infrastructure; MIT is the simplest.
+- **License:** Apache-2.0 (decided). See [LICENSE](../LICENSE) and [NOTICE](../NOTICE).
 - **README:** rewrite it for strangers. A 5-minute install, screenshots, and the security model up front.
 - **Policy files:** `SECURITY.md` (it runs agents with shell access, so say how to report issues), `CONTRIBUTING.md`, and a code of conduct.
 - **Name check:** confirm "omnibots" is free on GitHub, npm and the domains you want.

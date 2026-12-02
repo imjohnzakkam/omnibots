@@ -131,6 +131,8 @@ Requires Node 22.18 or newer (TypeScript runs directly, with built-in `node:sqli
 
 ## Limits and roadmap
 
+The full plan is in [docs/ROADMAP.md](docs/ROADMAP.md). Background: [vision](docs/VISION.md), [multi-machine design](docs/multi-machine.md), [brand brief](docs/brand-brief.md).
+
 - **Limits today:** one host, two concurrent runs, and the main display only. Computer use needs the Air awake and unlocked. Some harness requests aren't relayed yet: Claude's multiple-choice questions (it's told to ask in text) and Codex's requests for extra permissions (refused).
 - **Next:** API-key fallback when a subscription limit is hit (keys in Keychain, subscription first), file explorer and terminal, passkeys, more adapters (Hermes, Ollama), access without Tailscale (Cloudflare Tunnel + Access), and the MacBook Pro as a second host.
 - **Housekeeping:** this folder isn't in git yet.

@@ -91,8 +91,8 @@ try {
   step(4, 'Next');
   console.log('  • iPhone: open the address in Safari → Share → Add to Home Screen, then turn on Notifications in the app.');
   console.log('  • Android: open it in Chrome → ⋮ → Install app.');
-  console.log('  • Computer use (optional): System Settings → Privacy & Security → allow omnibots\'s Node under');
-  console.log('    Screen Recording and Accessibility, then `omnibots restart`.');
+  console.log('  • Computer use (optional): System Settings → Privacy & Security → under Screen Recording and');
+  console.log(`    Accessibility, allow ${process.execPath}, then \`omnibots restart\`.`);
   console.log('  • Check everything any time with `omnibots doctor`.');
 } catch (err) {
   console.error(`\n${(err as Error).message}`);

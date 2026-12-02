@@ -14,6 +14,7 @@
     "passcode": "node --disable-warning=ExperimentalWarning server/cli/set-passcode.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 test/*.test.ts",
+    "icons": "node --disable-warning=ExperimentalWarning scripts/make-icons.ts",
     "build:helper": "mkdir -p build && swiftc -O computer/omnibots-input.swift -o build/omnibots-input"
   },
   "dependencies": {

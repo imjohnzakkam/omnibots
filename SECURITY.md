@@ -29,7 +29,7 @@ What omnibots relies on, so you can judge whether something is a vulnerability:
 | **Agents** | Codex and Claude Code run with **your user account's permissions**. Their own permission systems and sandboxes decide what needs approval; omnibots relays those requests to you and never answers on your behalf, except in a chat where you chose *Auto-approve*, where the harness's own reviewer decides. Requests nobody answers are denied after 30 minutes. |
 | **Projects** | Agents only start in folders under the configured project roots, or the scratch workspace. |
 | **Computer use** | Off unless you turn it on per chat. Refuses to act on a locked screen. Agents are instructed not to enter passwords, payment details or codes, buy anything, or change security settings. These are instructions, not a sandbox. |
-| **Audit** | Sign-ins, approvals, stops and setting changes are logged on the host (`~/.omnibots/database`). |
+| **Audit** | Sign-ins, agent runs, approvals, stops, and turning auto-approve or computer use on or off are logged on the host (`~/.omnibots/database`). |
 
 **In scope:** anything that lets someone who isn't signed in read or control omnibots; that bypasses an approval; that lets content an agent reads (a web page, a file, a tool result) act through omnibots beyond what that agent could already do; that leaks the passcode, sessions or files outside `~/.omnibots` and your project roots; or that escapes the project roots.
 

@@ -13,8 +13,8 @@ For the designer (you). Everything the product needs, where each piece is used i
 
 | Item | File | Notes |
 |---|---|---|
-| App icon | `web/assets/icon.svg` | Black rounded square with a lower-case **"k"** and a grey dot. The "k" is a leftover from an earlier name, so replace it |
-| PNG icons | `web/assets/icon-180.png`, `icon-512.png` | Exports of the SVG |
+| App icon | `web/assets/icon.svg` | **Placeholder:** black rounded square with a ring and a grey dot, the "o." of the wordmark. Drawn as shapes by `scripts/make-icons.ts`; replace with the real logomark |
+| PNG icons | `web/assets/icon-180.png`, `icon-512.png`, `icon-maskable-512.png`, `favicon-32.png` | Generated with the SVG by `npm run icons` |
 | Wordmark | `web/index.html`, `login.html` | Live text "omnibots." with a trailing dot |
 | Colours | `web/assets/app.css` (`:root` and `[data-theme=dark]`) | Monochrome: light `#f6f6f4` bg / `#111111` ink; dark `#0b0b0c` bg / `#f2f2f0` ink; ok green, warn orange |
 | Theme colour | `web/assets/theme.js`, `manifest.webmanifest`, `<meta name="theme-color">` | `#f6f6f4` light, `#0b0b0c` dark |

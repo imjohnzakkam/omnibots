@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="112" fill="#111111"/>
-  <text x="236" y="336" text-anchor="middle" font-family="-apple-system, 'SF Pro Display', Helvetica, Arial, sans-serif" font-size="300" font-weight="650" letter-spacing="-12" fill="#f6f6f4">k</text>
-  <circle cx="362" cy="318" r="22" fill="#8a8a86"/>
+  <circle cx="232" cy="262" r="102" fill="none" stroke="#f6f6f4" stroke-width="52"/>
+  <circle cx="392" cy="362" r="26" fill="#8a8a86"/>
 </svg>

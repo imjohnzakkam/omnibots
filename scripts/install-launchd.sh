@@ -12,6 +12,15 @@ NODE="${OMNIBOTS_NODE:-$HOME/.omnibots/runtime/bin/node}"
 [[ -x "$NODE" ]] || NODE="$(command -v node || true)"
 [[ -x "$NODE" ]] || { echo "Node.js not found. Expected it at ~/.omnibots/runtime/bin/node" >&2; exit 1; }
 
+# Settings: any OMNIBOTS_* variable set when this runs is saved into the service
+# (launchd services don't see your shell's environment), e.g.  OMNIBOTS_MAX_RUNS=3 omnibots start
+xml_escape() { local v=${1//&/&amp;}; v=${v//</&lt;}; v=${v//>/&gt;}; print -r -- "$v"; }
+EXTRA_ENV=""
+for name in ${(ko)parameters[(I)OMNIBOTS_*]}; do
+  [[ $name == OMNIBOTS_NODE || $name == OMNIBOTS_DEPLOY_HOST ]] && continue
+  EXTRA_ENV+="    <key>$name</key><string>$(xml_escape "${(P)name}")</string>"$'\n'
+done
+
 mkdir -p "$HOME/Library/LaunchAgents" "$LOG_DIR"
 chmod 700 "$HOME/.omnibots"
 
@@ -32,7 +41,7 @@ cat > "$PLIST" <<EOF
   <dict>
     <key>PATH</key><string>$HOME/.omnibots/runtime/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>NODE_ENV</key><string>production</string>
-  </dict>
+$EXTRA_ENV  </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>10</integer>

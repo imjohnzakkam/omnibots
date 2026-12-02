@@ -8,10 +8,10 @@ This is the build plan for omnibots, from the current single-Mac app to an open-
 
 - One Mac hub runs Codex and Claude Code, with approvals, automations, computer use, push notifications, search and an audit log.
 - About 3,000 lines of server TypeScript and a plain HTML/CSS/JS front end with no build step.
-- **Tests and CI:** done. `npm test` (22 tests with a fake agent, plus an HTTP smoke test) and GitHub Actions on macOS.
+- **Tests and CI:** done. `npm test` (26 tests with a fake agent, plus an HTTP smoke test) and GitHub Actions on macOS (first run green).
 - **Gaps:**
   - **Platform:** it is macOS-only (launchd, `mdfind`, `caffeinate`, a Swift input helper).
-  - **Setup:** the setup docs assume the author's own machines.
+  - **Setup:** `omnibots setup` and `omnibots doctor` exist; the README still assumes the author's own machines.
   - **Machines:** it supports only one machine.
   - **Brand:** there are no brand assets.
 
@@ -22,7 +22,7 @@ This is the build plan for omnibots, from the current single-Mac app to an open-
 | **v0.1** | Public-ready | A stranger can install it on their Mac in 10 minutes and trust it | ~1 week |
 | **v0.2** | Many machines | One hub, several Macs; pick where each chat runs | ~2 weeks |
 | **v0.3** | Omni & crew | The persona, brand and named agent profiles | ~1–2 weeks (after assets exist) |
-| **v0.4** | Open ecosystem | Local models, omnibots as an MCP server, chat bridges | ~2 weeks |
+| **v0.4** | Open ecosystem | Local models, omnibots as an MCP server | ~2 weeks |
 | **v0.5** | Voice | Push-to-talk, voice approvals, spoken replies | ~1–2 weeks |
 | **later** | Reach | Linux workers, access without Tailscale, Dots/Duet native adapters | — |
 
@@ -61,26 +61,26 @@ v0.1 public-ready ──▶ v0.2 machines ──▶ v0.4 ecosystem ──▶ lat
 | A1 | ~~**Test harness:** `node:test` with a `FakeAdapter`~~ | Done |
 | A2 | ~~**Core tests:** run lifecycle, stop, concurrency, restart, allowlist, auth lockout~~ | Done |
 | A3 | ~~**HTTP smoke test**~~ (sign-in, API, stop-all, origin checks). Still to add: a chat over the WebSocket with the fake adapter | Partly done |
-| A4 | ~~**CI:** GitHub Actions on macOS: typecheck, tests, helper build~~ | Done; confirm the first run is green on GitHub |
+| A4 | ~~**CI:** GitHub Actions on macOS: typecheck, tests, helper build~~ | Done; first run green |
 | A5 | **Adapter tests against real protocol traffic:** recorded Codex app-server and Claude SDK message logs replayed through `codex.ts` and `claude.ts`, including Codex refusing `turn/interrupt` | The adapters are covered, not only `runs.ts` |
 
 ### B. Install and docs for strangers
 | # | Item | Done when |
 |---|---|---|
 | B1 | **README rewrite:** what it is, a screenshot, a 5-minute quick start, the security model, and links to docs. Move the deep internals to `docs/architecture.md` | A first-time reader can install it from the README alone |
-| B2 | **`omnibots setup` command:** checks Node, finds the codex and claude CLIs and their logins, sets the passcode, installs launchd, prints the Tailscale serve command, and walks through the Screen Recording and Accessibility grants | One command from clone to running |
+| B2 | ~~**`omnibots setup` command:** checks Node, finds the codex and claude CLIs and their logins, sets the passcode, installs launchd, publishes on the tailnet, and points to the Screen Recording and Accessibility grants. `omnibots doctor` runs the checks alone~~ | Done |
 | B3 | **Prebuilt helper:** release the Swift `omnibots-input` binary on GitHub Releases, or build it during setup, so Xcode isn't required for people who don't need computer use | Computer use is optional at install |
 | B4 | **Config docs:** every `OMNIBOTS_*` variable and `projects.json`, in `docs/configuration.md` | — |
 | B5 | **Troubleshooting page:** permissions, a locked screen, iOS push only working from the Home Screen app, subscription vs API-key billing | — |
 | B6 | **30-second demo** at the top of the README: start a run on the Mac, approve from the phone's lock-screen notification, watch it finish | The README sells the core workflow in one glance |
-| B7 | **QR code for phone setup:** `omnibots setup` (and the Mac's own browser view) shows a QR code of the tailnet address, so the phone opens the right instance in one scan | No typing `…ts.net:8443` on a phone |
+| B7 | **QR code for phone setup:** ~~`omnibots setup` shows a QR code of the tailnet address~~ (done). Still to add: the same QR in the Mac's own browser view | No typing `…ts.net:8443` on a phone |
 
 ### C. Project hygiene
 | # | Item | Done when |
 |---|---|---|
-| C1 | `SECURITY.md`: how to report privately (GitHub private advisories) and the threat model (an agent with shell access, a tailnet-only hub) | — |
-| C2 | `CONTRIBUTING.md` (dev setup, tests, PR style, the "harness does the agent loop" rule), plus a code of conduct | — |
-| C3 | Issue and PR templates; labels (`agent-adapter`, `machines`, `ui`, `security`, `good first issue`) | — |
+| C1 | ~~`SECURITY.md`: how to report privately (GitHub private advisories) and the threat model (an agent with shell access, a tailnet-only hub)~~ | Done; private vulnerability reporting must be switched on in the repo settings |
+| C2 | ~~`CONTRIBUTING.md` (dev setup, tests, PR style, the "harness does the agent loop" rule), plus a code of conduct~~ | Done |
+| C3 | ~~Issue and PR templates; labels (`area: …`, `agent: …`, `security`, `needs-triage`, `good first issue`)~~ | Done |
 | C4 | `CHANGELOG.md`, semver, and tagged GitHub Releases | `v0.1.0` tag |
 | C5 | Dependabot for npm and Actions | — |
 
@@ -145,7 +145,7 @@ M1 and M2 come first. M3 to M7 are the core. M8 to M11 can proceed in parallel o
 | E2 | **Hermes adapter** (or another open harness) | — |
 | E3 | **Adapter guide** (`docs/writing-an-adapter.md`) + adapter conformance tests every adapter must pass | A community adapter can be written without reading `runs.ts` |
 | E4 | **omnibots as an MCP server:** tools such as `list_machines`, `start_run(machine, project, agent, prompt)`, `run_status`, `stop_all`, with a scoped token and every call audited and going through the normal approval flow | Claude, Codex or any MCP client can delegate to your machines. This is **integration path 1** for Dots/Duet-style platforms |
-| E5 | **Chat bridges:** Slack first, then Telegram. Start runs, get approval cards with buttons, receive results | **Integration path 2** |
+| E5 | **Chat bridges (deferred):** the omnibots web app is the chat surface for now. Slack, Telegram and other external bridges are revisited after v0.5 | **Integration path 2**, later |
 | E6 | **API-key fallback:** when a subscription limit is hit, optionally continue on an API key (stored in Keychain), subscription first | — |
 | E7 | **Personal-agent platform adapters** (OpenAI Dots, Claude Duet, others): **blocked** until a public API exists. Track and re-check each release | **Integration path 3** |
 
@@ -185,7 +185,7 @@ M1 and M2 come first. M3 to M7 are the core. M8 to M11 can proceed in parallel o
 
 - **One work item = one issue = one PR.** Each PR has tests where logic changes, and CI is green before merge.
 - **Interface first.** New capability lands behind `AgentAdapter` or `Machine` so UI and runs code stay agent- and machine-agnostic.
-- **Security review** for anything touching auth, approvals, the worker protocol, the MCP server, bridges or computer use.
+- **Security review** for anything touching auth, approvals, the worker protocol, the MCP server or computer use.
 - **Docs ship with features.** Update the README and `docs/` in the same PR.
 
 ## Decisions still open
@@ -193,6 +193,12 @@ M1 and M2 come first. M3 to M7 are the core. M8 to M11 can proceed in parallel o
 | Question | Needed by |
 |---|---|
 | Final name check ("omnibots" on GitHub, npm and domains) | v0.1 |
-| Signature accent colour and logomark | v0.3 |
-| Which chat bridge first: Slack or Telegram | v0.4 |
+| Logomark | v0.3 |
 | Local speech-to-text model and size, given 8 GB hubs | v0.5 |
+
+## Decisions made
+
+| Decision | When | What it means |
+|---|---|---|
+| **No signature accent colour.** The look stays monochrome: the accent is the ink colour (`#111111` light, `#f2f2f0` dark) | Dec 2026 | Brand work keeps the current clean, quiet style; colour is reserved for status (ok, warn, danger, attention) |
+| **Chat happens in the omnibots web app.** No Slack or Telegram bridge for now | Dec 2026 | E5 is deferred; v0.4 focuses on local models and the MCP server |

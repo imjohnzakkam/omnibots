@@ -104,6 +104,8 @@ Each chat is a timeline of items (user, assistant, tool, approval, notice, turn)
 
 ### Everyday commands (on the host)
 ```bash
+~/omnibots/bin/omnibots setup      # guided first-time setup: checks, passcode, service, Tailscale, phone QR code
+~/omnibots/bin/omnibots doctor     # check the setup; changes nothing
 ~/omnibots/bin/omnibots passcode   # set or change the passcode (signs out all devices)
 ~/omnibots/bin/omnibots status
 ~/omnibots/bin/omnibots restart

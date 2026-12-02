@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest an idea for omnibots
+labels: [enhancement, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: Check [docs/ROADMAP.md](../blob/main/docs/ROADMAP.md) first; it may already be planned.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you'd like
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you've considered

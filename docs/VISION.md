@@ -88,7 +88,7 @@ omnibots needs a single, recognisable presence, because it's the thing that talk
 | **Now** | Codex + Claude Code, approvals, automations, computer use, push, search: one Mac |
 | **Next** | Git + first release prep (license, contributing, security policy, generic setup guide), the `Machine` layer, then workers ([multi-machine.md](multi-machine.md)) |
 | **Then** | Omni persona in the UI + brand assets, Ollama and Hermes adapters, omnibots as an MCP server (Dots/Duet handoff path 1), agent profiles ("crew") |
-| **Later** | Voice input, Slack/Telegram bridges (path 2), native platform adapters (path 3), Linux workers, access without Tailscale |
+| **Later** | Voice input, external chat bridges such as Slack or Telegram (path 2; the web app is the chat surface until then), native platform adapters (path 3), Linux workers, access without Tailscale |
 
 ## Before going open source
 

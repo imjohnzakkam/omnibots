@@ -1,5 +1,7 @@
 #!/bin/zsh
 # omnibots host control. Run on the Mac that hosts omnibots.
+#   omnibots setup      guided first-time setup (safe to run again)
+#   omnibots doctor     check this Mac's setup; changes nothing
 #   omnibots passcode   set or change the sign-in passcode (signs out every device)
 #   omnibots status     is the server up?
 #   omnibots restart    restart the background service
@@ -17,6 +19,12 @@ NODE="${OMNIBOTS_NODE:-$HOME/.omnibots/runtime/bin/node}"
 [[ -x "$NODE" ]] || { echo "Node.js not found. Expected it at ~/.omnibots/runtime/bin/node" >&2; exit 1; }
 
 case "${1:-status}" in
+  setup)
+    exec "$NODE" --disable-warning=ExperimentalWarning "$APP_DIR/server/cli/setup.ts"
+    ;;
+  doctor)
+    exec "$NODE" --disable-warning=ExperimentalWarning "$APP_DIR/server/cli/setup.ts" --check
+    ;;
   passcode)
     exec "$NODE" --disable-warning=ExperimentalWarning "$APP_DIR/server/cli/set-passcode.ts"
     ;;
@@ -43,7 +51,7 @@ case "${1:-status}" in
     [[ -n "$TS" ]] && "$TS" serve status 2>/dev/null | sed 's/^/  /' || true
     ;;
   *)
-    sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
     exit 1
     ;;
 esac

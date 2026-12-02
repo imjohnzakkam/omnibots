@@ -21,7 +21,7 @@ For the designer (you). Everything the product needs, where each piece is used i
 | Agent marks | `web/assets/logos.js` | Vendor logos (Simple Icons, CC0 path data), used only to label agents. **Not part of our brand** |
 | Mockup | `design/omnibots-mockup.html` | Early UI mockup |
 
-The current look is monochrome and quiet, and it suits the persona. A suggestion: keep that base and add **one** signature accent colour that belongs to Omni.
+The current look is monochrome and quiet, and it suits the persona. **Decided (Dec 2026): it stays that way.** There is no signature accent colour; the accent is the ink colour. Keep new assets minimal and clean, in the same black-and-white palette. Colour appears only for status (ok, warn, danger, attention).
 
 ## Asset list
 
@@ -64,7 +64,7 @@ Small, consistent glyphs or animations (SVG or Lottie, under 30 KB each) for:
 Final values for these, light and dark:
 - `--bg`, `--surface`, `--surface-2`, `--surface-3`, `--border`, `--border-strong`
 - `--text`, `--muted`, `--faint`
-- `--accent`, `--accent-ink` (**new signature colour**)
+- `--accent`, `--accent-ink` (stay monochrome: ink on background)
 - `--ok`, `--warn`, plus `--danger` (Stop all) and `--attention` (approvals): new
 - Type: currently the system font stack (SF Pro, Inter fallback) and SF Mono. Keep it, or pick an open-licence font that's free to redistribute.
 

@@ -1,0 +1,44 @@
+name: Bug report
+description: Something in omnibots doesn't work as it should
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **Security problems go through the Security tab, not here** (see SECURITY.md).
+        Please remove personal details (host names, tailnet names, paths with your name) before posting.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start a Claude Code chat in a project
+        2. …
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options: [Codex, Claude Code, Both, Not agent-related]
+  - type: dropdown
+    id: device
+    attributes:
+      label: Where you saw it
+      options: [iPhone (Home Screen app), iPhone (Safari), Android, Desktop browser, Host Mac / terminal]
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `omnibots doctor`
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log lines
+      description: From `omnibots logs` (~/.omnibots/logs/server.log).
+      render: text

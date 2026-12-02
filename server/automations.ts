@@ -166,17 +166,22 @@ export function runAutomation(id: string, reason: 'schedule' | 'manual'): string
   return conv.id;
 }
 
-/** Called after each run finishes, to record how it went. */
-export function recordAutomationResult(automationId: string, status: string): void {
-  db.prepare('UPDATE automations SET last_status = ? WHERE id = ?').run(status, automationId);
+/**
+ * Called after each run finishes, to record how it went. Only the automation's latest run may set
+ * its status: when runs overlap, an older run that finishes last must not overwrite the newer one's.
+ */
+export function recordAutomationResult(automationId: string, conversationId: string, status: string): boolean {
+  const res = db.prepare('UPDATE automations SET last_status = ? WHERE id = ? AND last_conversation_id = ?').run(status, automationId, conversationId);
+  if (!Number(res.changes)) return false;
   automationEvents.emit('changed');
+  return true;
 }
 
 let timer: NodeJS.Timeout | null = null;
 export function startScheduler(): void {
   if (timer) return;
-  bus.on('turn-finished', (e: { automationId: string | null; status: string }) => {
-    if (e.automationId) recordAutomationResult(e.automationId, e.status);
+  bus.on('turn-finished', (e: { conversationId: string; automationId: string | null; status: string }) => {
+    if (e.automationId) recordAutomationResult(e.automationId, e.conversationId, e.status);
   });
   const tick = () => {
     for (const r of q.due.all(Date.now()) as any[]) {

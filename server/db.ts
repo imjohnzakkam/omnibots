@@ -44,6 +44,13 @@ export function logEvent(kind: string, message: string): EventRow {
   return row;
 }
 
+/** Keeps the audit log bounded: drops entries older than `maxAgeMs`, and all but the newest `maxRows`. */
+export function pruneEvents(maxAgeMs: number, maxRows: number): number {
+  const old = db.prepare('DELETE FROM events WHERE ts < ?').run(Date.now() - maxAgeMs);
+  const extra = db.prepare('DELETE FROM events WHERE id <= (SELECT id FROM events ORDER BY id DESC LIMIT 1 OFFSET ?)').run(maxRows);
+  return Number(old.changes) + Number(extra.changes);
+}
+
 export function recentEvents(limit = 60): EventRow[] {
   return (recentEventsStmt.all(limit) as EventRow[]).reverse();
 }

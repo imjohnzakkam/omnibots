@@ -8,14 +8,16 @@ import { EventEmitter } from 'node:events';
 import { db, logEvent } from './db.ts';
 import { CodexAdapter } from './agents/codex.ts';
 import { computerMcp, COMPUTER_INSTRUCTIONS } from './computer/index.ts';
-import { toPublic, VISION_TYPES, type Upload } from './uploads.ts';
+import { toPublic, VISION_TYPES, pruneUploads, type Upload } from './uploads.ts';
 import { ClaudeAdapter } from './agents/claude.ts';
 import type {
-  AccessLevel, AgentAdapter, AgentEvent, AgentId, ApprovalDecision, ApprovalRequest, RunningTurn, TurnResult,
+  AccessLevel, AgentAdapter, AgentEvent, AgentId, ApprovalDecision, ApprovalRequest, CancelOutcome, RunningTurn, TurnResult,
 } from './agents/types.ts';
 
 export const MAX_CONCURRENT_RUNS = Number(process.env.OMNIBOTS_MAX_RUNS ?? 2); // 8 GB RAM: keep it modest
 const APPROVAL_TIMEOUT_MS = 30 * 60_000;
+/** How long a stop request waits for the harness to confirm the run really ended. */
+const STOP_WAIT_MS = Number(process.env.OMNIBOTS_STOP_WAIT_MS ?? 15_000);
 
 export const adapters: Record<AgentId, AgentAdapter> = {
   codex: new CodexAdapter(),
@@ -52,8 +54,6 @@ db.exec(`
 const cols = (db.prepare('PRAGMA table_info(conversations)').all() as { name: string }[]).map((c) => c.name);
 if (!cols.includes('computer_use')) db.exec('ALTER TABLE conversations ADD COLUMN computer_use INTEGER NOT NULL DEFAULT 0');
 if (!cols.includes('automation_id')) db.exec('ALTER TABLE conversations ADD COLUMN automation_id TEXT');
-// A crash or restart leaves nothing running.
-db.prepare("UPDATE conversations SET status = 'idle' WHERE status = 'running'").run();
 
 export type Conversation = {
   id: string; title: string; agent: AgentId; model: string | null; effort: string | null; cwd: string;
@@ -88,6 +88,8 @@ type ActiveRun = {
   turn: RunningTurn;
   partial: Map<string, string>; // itemId -> streamed text not yet finalized
   startedAt: number;
+  /** Resolves once the turn has ended and omnibots has recorded it. */
+  finished: Promise<TurnResult>;
 };
 const active = new Map<string, ActiveRun>();
 const approvals = new Map<string, { conversationId: string; itemId: string; resolve: (d: ApprovalDecision) => void }>();
@@ -165,7 +167,9 @@ export function createConversation(input: NewConversation): Conversation {
 
 export function deleteConversation(id: string): boolean {
   if (active.has(id)) return false;
+  const files = getItems(id).flatMap((i) => (i.kind === 'user' ? (i.data.attachments ?? []).map((a: { id: string }) => a.id) : []));
   q.delConv.run(id);
+  if (files.length) pruneUploads(0, files); // remove its attachments (unless another chat still uses them)
   bus.emit('conversation', { id, deleted: true });
   return true;
 }
@@ -202,7 +206,10 @@ export function startTurn(
   setStatus(conversationId, 'running', { model, effort });
   logEvent('agent', `${adapter.id === 'codex' ? 'Codex' : 'Claude Code'} started: ${conv.title.slice(0, 60)}`);
 
-  const run: ActiveRun = { conversationId, turn: null as unknown as RunningTurn, partial: new Map(), startedAt: Date.now() };
+  const run: ActiveRun = {
+    conversationId, turn: null as unknown as RunningTurn, partial: new Map(), startedAt: Date.now(),
+    finished: null as unknown as Promise<TurnResult>,
+  };
   active.set(conversationId, run);
 
   const onEvent = (e: AgentEvent) => {
@@ -262,16 +269,26 @@ export function startTurn(
       if (signal.aborted) finish({ decision: 'deny' }, 'cancelled');
     });
 
-  run.turn = adapter.startTurn(
-    {
-      prompt, cwd: conv.cwd, model, effort, access: conv.access, resumeId: conv.agent_session_id,
-      attachments: attachments.map((u) => ({ path: u.path, name: u.name, mime: u.mime, image: VISION_TYPES.has(u.mime) })),
-      computer: conv.computer_use ? { ...computerMcp(conversationId), instructions: COMPUTER_INSTRUCTIONS } : null,
-    },
-    { event: onEvent, requestApproval },
-  );
+  try {
+    run.turn = adapter.startTurn(
+      {
+        prompt, cwd: conv.cwd, model, effort, access: conv.access, resumeId: conv.agent_session_id,
+        attachments: attachments.map((u) => ({ path: u.path, name: u.name, mime: u.mime, image: VISION_TYPES.has(u.mime) })),
+        computer: conv.computer_use ? { ...computerMcp(conversationId), instructions: COMPUTER_INSTRUCTIONS } : null,
+      },
+      { event: onEvent, requestApproval },
+    );
+  } catch (err) {
+    // The adapter failed before the turn began: free the run slot instead of leaking it.
+    active.delete(conversationId);
+    const error = (err as Error).message;
+    saveItem(conversationId, `t-${randomUUID()}`, 'turn', { status: 'failed', error, durationMs: Date.now() - run.startedAt });
+    setStatus(conversationId, 'error', { error });
+    logEvent('agent', `${agentName(conv.agent)} could not start: ${conv.title.slice(0, 60)} (${error})`);
+    throw Object.assign(new Error(error), { status: 500 });
+  }
 
-  void run.turn.done.then((result: TurnResult) => {
+  const recordEnd = (result: TurnResult): TurnResult => {
     // Keep any text that streamed but never got a final message.
     for (const [itemId, text] of run.partial) if (text.trim()) saveItem(conversationId, itemId, 'assistant', { text });
     for (const [id, a] of approvals) if (a.conversationId === conversationId) a.resolve({ decision: 'deny' });
@@ -298,21 +315,105 @@ export function startTurn(
       tag: `done-${conversationId}`,
     });
     bus.emit('turn-finished', { conversationId, automationId: done?.automation_id ?? null, status: result.status });
+    return result;
+  };
+
+  run.finished = run.turn.done
+    .catch((err: Error): TurnResult => ({ status: 'failed', error: err?.message ?? String(err) }))
+    .then((result) => {
+      try {
+        return recordEnd(result);
+      } catch (err) {
+        // Recording failed (disk full, a bug…). Never leave the chat stuck as "running".
+        active.delete(conversationId);
+        const error = `omnibots could not record the end of this run: ${(err as Error).message}`;
+        try { setStatus(conversationId, 'error', { error }); } catch { /* nothing more we can do */ }
+        logEvent('agent', error);
+        return { status: 'failed', error } satisfies TurnResult;
+      }
+    });
+}
+
+// ---------- stopping ----------
+
+/**
+ * What actually happened after a stop request. Only 'stopped' means the harness ended the run early;
+ * 'finished' and 'failed' mean it ended on its own first; 'refused' and 'stopping' mean it is still going.
+ */
+export type StopOutcome = 'stopped' | 'finished' | 'failed' | 'refused' | 'stopping' | 'not_running';
+export type StopResult = { conversationId: string; outcome: StopOutcome; error?: string };
+
+const within = <T>(p: Promise<T>, ms: number): Promise<T | null> =>
+  new Promise((resolve) => {
+    const t = setTimeout(() => resolve(null), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, () => { clearTimeout(t); resolve(null); });
   });
-}
 
-export async function cancelTurn(conversationId: string): Promise<boolean> {
+const outcomeOf = (r: TurnResult | null): StopOutcome =>
+  r == null ? 'stopping' : r.status === 'interrupted' ? 'stopped' : r.status === 'completed' ? 'finished' : 'failed';
+
+/** Asks the harness to stop one run, then waits (up to `waitMs`) for it to confirm. */
+export async function cancelTurn(conversationId: string, waitMs = 5_000): Promise<StopResult> {
   const run = active.get(conversationId);
-  if (!run) return false;
-  await run.turn.cancel();
-  return true;
+  if (!run) return { conversationId, outcome: 'not_running' };
+  const conv = getConversation(conversationId)!;
+  const answer: CancelOutcome = await run.turn.cancel().catch((err: Error) => ({ accepted: false, error: err.message }));
+  if (!answer.accepted) {
+    const error = answer.error ?? 'no reason given';
+    if (active.get(conversationId) === run) {
+      saveItem(conversationId, `n-${randomUUID()}`, 'notice', { text: `${agentName(conv.agent)} did not accept the stop request (${error}). It is still running.` });
+    }
+    logEvent('security', `Stop refused by ${agentName(conv.agent)}: ${conv.title.slice(0, 60)} (${error})`);
+    return { conversationId, outcome: active.get(conversationId) === run ? 'refused' : outcomeOf(await within(run.finished, 0)), error };
+  }
+  return { conversationId, outcome: outcomeOf(await within(run.finished, waitMs)) };
 }
 
-export async function cancelAll(): Promise<number> {
+export type StopAllSummary = {
+  requested: number; stopped: number; finished: number; failed: number; stillRunning: number; results: StopResult[];
+};
+
+/**
+ * The kill switch. Asks every run to stop; any run whose harness refuses or doesn't end in time is
+ * force-stopped through its adapter. Counts reflect what really happened, not what was asked.
+ */
+export async function cancelAll(waitMs = STOP_WAIT_MS): Promise<StopAllSummary> {
   const runs = [...active.values()];
-  await Promise.all(runs.map((r) => r.turn.cancel()));
-  if (runs.length) logEvent('security', `Emergency stop: ${runs.length} agent run(s) stopped`);
-  return runs.length;
+  if (runs.length) logEvent('security', `Emergency stop requested for ${runs.length} agent run(s)`);
+  let results = await Promise.all(runs.map((r) => cancelTurn(r.conversationId, waitMs)));
+
+  const stuck = results.filter((r) => r.outcome === 'refused' || r.outcome === 'stopping');
+  if (stuck.length) {
+    const agents = new Set(stuck.map((r) => getConversation(r.conversationId)?.agent).filter(Boolean) as AgentId[]);
+    for (const id of agents) {
+      logEvent('security', `Force-stopping ${agentName(id)}: it did not stop when asked`);
+      await adapters[id].forceStopAll?.().catch((err: Error) => logEvent('security', `Force stop of ${agentName(id)} failed: ${err.message}`));
+    }
+    const byId = new Map(runs.map((r) => [r.conversationId, r]));
+    results = await Promise.all(results.map(async (r) => {
+      if (r.outcome !== 'refused' && r.outcome !== 'stopping') return r;
+      const ended = await within(byId.get(r.conversationId)!.finished, 5_000);
+      return { ...r, outcome: outcomeOf(ended) };
+    }));
+  }
+
+  const count = (o: StopOutcome) => results.filter((r) => r.outcome === o).length;
+  const summary: StopAllSummary = {
+    requested: runs.length,
+    stopped: count('stopped'),
+    finished: count('finished') + count('not_running'),
+    failed: count('failed'),
+    stillRunning: count('refused') + count('stopping'),
+    results,
+  };
+  if (runs.length) {
+    const parts = [`${summary.stopped} stopped`];
+    if (summary.finished) parts.push(`${summary.finished} finished on their own first`);
+    if (summary.failed) parts.push(`${summary.failed} ended with an error`);
+    if (summary.stillRunning) parts.push(`${summary.stillRunning} STILL RUNNING`);
+    logEvent('security', `Emergency stop: ${parts.join(', ')}`);
+  }
+  return summary;
 }
 
 export function answerApproval(id: string, decision: ApprovalDecision): boolean {
@@ -326,3 +427,20 @@ export function answerApproval(id: string, decision: ApprovalDecision): boolean 
 export function pendingApprovalCount(): number {
   return approvals.size;
 }
+
+// ---------- recovery after a restart ----------
+
+/** A crash or restart leaves nothing running, and no approval can still be answered: the agent that asked is gone. */
+function recoverAfterRestart(): void {
+  const interrupted = db.prepare("SELECT id FROM conversations WHERE status = 'running'").all() as { id: string }[];
+  db.prepare("UPDATE conversations SET status = 'idle' WHERE status = 'running'").run();
+  const stale = db.prepare(`UPDATE items SET data = json_set(data, '$.status', 'cancelled')
+                            WHERE kind = 'approval' AND json_extract(data, '$.status') = 'pending'`).run();
+  for (const { id } of interrupted) {
+    saveItem(id, `n-${randomUUID()}`, 'notice', { text: 'omnibots restarted while this was running, so the run was stopped. Send a message to continue.' });
+  }
+  if (interrupted.length || Number(stale.changes)) {
+    logEvent('agent', `Recovered after restart: ${interrupted.length} run(s) marked stopped, ${Number(stale.changes)} approval(s) cancelled`);
+  }
+}
+recoverAfterRestart();

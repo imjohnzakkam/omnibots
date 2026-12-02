@@ -5,12 +5,13 @@ import fastifyWebsocket from '@fastify/websocket';
 import type { WebSocket } from 'ws';
 import { spawn } from 'node:child_process';
 import { createReadStream, readdirSync, readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, relative } from 'node:path';
+import { homedir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
 import { BIND, PORT, KEEP_AWAKE, WEB_DIR, SESSION_COOKIE, SESSION_TTL_MS } from './config.ts';
-import { db, events, logEvent, recentEvents, type EventRow } from './db.ts';
+import { db, events, logEvent, recentEvents, pruneEvents, type EventRow } from './db.ts';
 import {
   hasPasscode, verifyPasscode, loginLockRemainingMs, recordLoginResult,
   createSession, sessionFromToken, deleteSession, listSessions, describeDevice, type Session,
@@ -26,7 +27,7 @@ import {
 import type { AccessLevel, AgentId, ApprovalDecision } from './agents/types.ts';
 import { computerStatus, requestComputerAccess, SHOTS_DIR } from './computer/index.ts';
 import { VAPID_PUBLIC_KEY, addSubscription, removeSubscription, sessionHasPush, notify, notifySession, setWatchingCheck, type Notice } from './push.ts';
-import { saveUpload, getUpload, toPublic, VISION_TYPES, type Upload } from './uploads.ts';
+import { saveUpload, getUpload, pruneUploads, toPublic, VISION_TYPES, type Upload } from './uploads.ts';
 import {
   listAutomations, getAutomation, createAutomation, updateAutomation, deleteAutomation, runAutomation,
   validSchedule, describeSchedule, startScheduler, automationEvents, type AutomationInput,
@@ -34,7 +35,8 @@ import {
 
 declare module 'fastify' {
   interface FastifyRequest {
-    kz: Session | null;
+    /** The signed-in device session, or null. */
+    auth: Session | null;
   }
 }
 
@@ -50,6 +52,8 @@ await app.register(fastifyWebsocket, { options: { maxPayload: 64 * 1024 } });
 await app.register(fastifyStatic, { root: join(WEB_DIR, 'assets'), prefix: '/assets/', cacheControl: false });
 
 const monitor = new Monitor();
+// An 'error' event with no listener would crash the whole server; a failed sample is not worth that.
+monitor.on('error', (err: Error) => app.log.warn({ err }, 'metrics sample failed'));
 
 /** Fingerprint of the web app's files. Pages compare it after reconnecting to spot a new version. */
 const WEB_VERSION = (() => {
@@ -68,8 +72,10 @@ const host = await hostInfo();
 
 // ---------- Helpers ----------
 
-const publicHost = (req: FastifyRequest) => (req.headers['x-forwarded-host'] as string | undefined) ?? req.headers.host ?? '';
-const clientIp = (req: FastifyRequest) => (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0].trim() ?? req.ip;
+// Fastify applies X-Forwarded-* only when the request comes from the trusted proxy (trustProxy above),
+// so a client can't spoof its host or address by sending these headers itself.
+const publicHost = (req: FastifyRequest) => req.host ?? '';
+const clientIp = (req: FastifyRequest) => req.ip;
 const isLocalHost = (h: string) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(h);
 
 /** Blocks cross-site requests. Cookies are SameSite=Strict too; this is the second lock. */
@@ -101,9 +107,9 @@ const publicSession = (s: Session, current?: string) => ({
   current: s.id === current,
 });
 
-app.decorateRequest('kz', null);
+app.decorateRequest('auth', null);
 app.addHook('onRequest', async (req) => {
-  req.kz = sessionFromToken(req.cookies[SESSION_COOKIE]);
+  req.auth = sessionFromToken(req.cookies[SESSION_COOKIE]);
 });
 
 app.addHook('onSend', async (req, reply, payload) => {
@@ -121,15 +127,15 @@ app.addHook('onSend', async (req, reply, payload) => {
 });
 
 async function requireSession(req: FastifyRequest, reply: FastifyReply) {
-  if (!req.kz) return reply.code(401).send({ error: 'unauthorized' });
+  if (!req.auth) return reply.code(401).send({ error: 'unauthorized' });
 }
 
 // ---------- Pages ----------
 
 // The page carries the version it was built from, so it can tell when the host has a newer one.
 const INDEX_HTML = readFileSync(join(WEB_DIR, 'index.html'), 'utf8').replace('__OMNIBOTS_VERSION__', WEB_VERSION);
-app.get('/', async (req, reply) => (req.kz ? reply.type('text/html; charset=utf-8').send(INDEX_HTML) : reply.redirect('/login')));
-app.get('/login', async (req, reply) => (req.kz ? reply.redirect('/') : reply.sendFile('login.html', WEB_DIR)));
+app.get('/', async (req, reply) => (req.auth ? reply.type('text/html; charset=utf-8').send(INDEX_HTML) : reply.redirect('/login')));
+app.get('/login', async (req, reply) => (req.auth ? reply.redirect('/') : reply.sendFile('login.html', WEB_DIR)));
 app.get('/healthz', async () => ({ ok: true }));
 app.get('/api/version', async () => ({ version: WEB_VERSION }));
 // The service worker must be served from the site root to receive pushes for the whole app.
@@ -142,7 +148,7 @@ app.get('/sw.js', async (_req, reply) => {
 
 app.get('/api/status', async (req) => ({
   setup: hasPasscode(),
-  authed: !!req.kz,
+  authed: !!req.auth,
   lockedForMs: loginLockRemainingMs(),
   host: host.name,
 }));
@@ -174,10 +180,10 @@ app.post<{ Body: { passcode?: unknown } }>('/api/login', async (req, reply) => {
 
 app.post('/api/logout', async (req, reply) => {
   if (!sameOrigin(req, true)) return reply.code(403).send({ error: 'bad_origin' });
-  if (req.kz) {
-    deleteSession(req.kz.id);
-    closeSockets(req.kz.id);
-    logEvent('auth', `Signed out: ${req.kz.device}`);
+  if (req.auth) {
+    deleteSession(req.auth.id);
+    closeSockets(req.auth.id);
+    logEvent('auth', `Signed out: ${req.auth.device}`);
     broadcastSessions();
   }
   reply.clearCookie(SESSION_COOKIE, { path: '/' });
@@ -185,7 +191,7 @@ app.post('/api/logout', async (req, reply) => {
 });
 
 app.get('/api/sessions', { preHandler: requireSession }, async (req) =>
-  listSessions().map((s) => publicSession(s, req.kz!.id)),
+  listSessions().map((s) => publicSession(s, req.auth!.id)),
 );
 
 app.delete<{ Params: { id: string } }>('/api/sessions/:id', { preHandler: requireSession }, async (req, reply) => {
@@ -277,7 +283,8 @@ app.post<{ Params: { id: string }; Body: Record<string, unknown> }>(
 
 app.post<{ Params: { id: string } }>('/api/conversations/:id/cancel', { preHandler: requireSession }, async (req, reply) => {
   if (!sameOrigin(req, true)) return reply.code(403).send({ error: 'bad_origin' });
-  return { ok: await cancelTurn(req.params.id) };
+  const r = await cancelTurn(req.params.id);
+  return { ok: r.outcome !== 'not_running' && r.outcome !== 'refused', outcome: r.outcome, error: r.error };
 });
 
 app.delete<{ Params: { id: string } }>('/api/conversations/:id', { preHandler: requireSession }, async (req, reply) => {
@@ -368,7 +375,7 @@ app.get<{ Querystring: { q?: string } }>('/api/search/files', { preHandler: requ
 app.get<{ Querystring: { path?: string } }>('/api/files/download', { preHandler: requireSession }, async (req, reply) => {
   const f = await downloadablePath(String(req.query.path ?? ''));
   if (!f) return reply.code(404).send({ error: 'Not available for download' });
-  logEvent('security', `File downloaded: ~/${f.path.split('/').slice(3).join('/')} (${req.kz!.device})`);
+  logEvent('security', `File downloaded: ~/${relative(homedir(), f.path)} (${req.auth!.device})`);
   reply.header('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(basename(f.path))}`);
   reply.header('Content-Length', String(f.size));
   reply.type('application/octet-stream');
@@ -377,24 +384,24 @@ app.get<{ Querystring: { path?: string } }>('/api/files/download', { preHandler:
 
 // ---------- Push notifications ----------
 
-app.get('/api/push', { preHandler: requireSession }, async (req) => ({ publicKey: VAPID_PUBLIC_KEY, enabled: sessionHasPush(req.kz!.id) }));
+app.get('/api/push', { preHandler: requireSession }, async (req) => ({ publicKey: VAPID_PUBLIC_KEY, enabled: sessionHasPush(req.auth!.id) }));
 
 app.post<{ Body: { subscription?: any } }>('/api/push/subscribe', { preHandler: requireSession }, async (req, reply) => {
   if (!sameOrigin(req, true)) return reply.code(403).send({ error: 'bad_origin' });
-  if (!addSubscription(req.kz!.id, req.kz!.device, req.body?.subscription ?? {})) return reply.code(400).send({ error: 'invalid_subscription' });
-  logEvent('security', `Notifications turned on: ${req.kz!.device}`);
+  if (!addSubscription(req.auth!.id, req.auth!.device, req.body?.subscription ?? {})) return reply.code(400).send({ error: 'invalid_subscription' });
+  logEvent('security', `Notifications turned on: ${req.auth!.device}`);
   return { ok: true };
 });
 
 app.post<{ Body: { endpoint?: unknown } }>('/api/push/unsubscribe', { preHandler: requireSession }, async (req, reply) => {
   if (!sameOrigin(req, true)) return reply.code(403).send({ error: 'bad_origin' });
-  if (typeof req.body?.endpoint === 'string') removeSubscription(req.kz!.id, req.body.endpoint);
+  if (typeof req.body?.endpoint === 'string') removeSubscription(req.auth!.id, req.body.endpoint);
   return { ok: true };
 });
 
 app.post('/api/push/test', { preHandler: requireSession }, async (req, reply) => {
   if (!sameOrigin(req, true)) return reply.code(403).send({ error: 'bad_origin' });
-  const sent = await notifySession(req.kz!.id, { title: 'omnibots', body: `Notifications work on ${req.kz!.device}.`, url: '/', tag: 'test' });
+  const sent = await notifySession(req.auth!.id, { title: 'omnibots', body: `Notifications work on ${req.auth!.device}.`, url: '/', tag: 'test' });
   return { sent };
 });
 
@@ -450,7 +457,8 @@ app.post<{ Params: { id: string } }>('/api/automations/:id/run', { preHandler: r
 
 app.post('/api/agents/stop-all', { preHandler: requireSession }, async (req, reply) => {
   if (!sameOrigin(req, true)) return reply.code(403).send({ error: 'bad_origin' });
-  return { stopped: await cancelAll() };
+  const { results, ...summary } = await cancelAll();
+  return summary;
 });
 
 // ---------- Live channel ----------
@@ -487,11 +495,11 @@ app.get(
     websocket: true,
     preValidation: async (req, reply) => {
       if (!sameOrigin(req, true)) return reply.code(403).send({ error: 'bad_origin' });
-      if (!req.kz) return reply.code(401).send({ error: 'unauthorized' });
+      if (!req.auth) return reply.code(401).send({ error: 'unauthorized' });
     },
   },
   async (ws, req) => {
-    const session = req.kz!;
+    const session = req.auth!;
     const set = socketsBySession.get(session.id) ?? new Set();
     set.add(ws);
     socketsBySession.set(session.id, set);
@@ -589,7 +597,7 @@ if (KEEP_AWAKE && process.platform === 'darwin') {
 
 const shutdown = async (signal: string) => {
   app.log.info(`${signal} received, shutting down`);
-  await cancelAll().catch(() => {});
+  await cancelAll(5_000).catch(() => {});
   logEvent('system', 'omnibots stopped');
   await app.close();
   db.close();
@@ -597,6 +605,19 @@ const shutdown = async (signal: string) => {
 };
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
+
+// Housekeeping: keep the disk and the audit log bounded. Uploads never sent with a message go after a day.
+const housekeeping = () => {
+  try {
+    const files = pruneUploads(24 * 3_600_000);
+    const events = pruneEvents(365 * 24 * 3_600_000, 100_000);
+    if (files || events) app.log.info({ files, events }, 'housekeeping');
+  } catch (err) {
+    app.log.warn({ err }, 'housekeeping failed');
+  }
+};
+housekeeping();
+setInterval(housekeeping, 6 * 3_600_000).unref();
 
 await app.listen({ host: BIND, port: PORT });
 logEvent('system', `omnibots started on ${host.name}`);

@@ -3,7 +3,7 @@
  * ~/.omnibots/uploads and handed to the agent (images as images, other files by path).
  */
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { db } from './db.ts';
 import { HOME } from './config.ts';
@@ -54,6 +54,36 @@ export function saveUpload(name: string, mime: string, base64: string): Upload {
   const upload: Upload = { id, name: clean || `file${ext}`, mime: type, size: data.length, path, created_at: Date.now() };
   insert.run(upload.id, upload.name, upload.mime, upload.size, upload.path, upload.created_at);
   return upload;
+}
+
+const isId = (id: string) => /^[0-9a-f-]{36}$/.test(id);
+
+/** Uploads that no message in any chat refers to. Prepared on first use: the items table is created by runs.ts, which loads after this module. */
+let unreferencedStmt: ReturnType<typeof db.prepare> | null = null;
+const unreferenced = () => (unreferencedStmt ??= db.prepare(`
+  SELECT u.id FROM uploads u
+  WHERE u.created_at < ?
+    AND NOT EXISTS (
+      SELECT 1 FROM items i, json_each(i.data, '$.attachments') a
+      WHERE i.kind = 'user' AND json_extract(a.value, '$.id') = u.id
+    )`));
+const delRow = db.prepare('DELETE FROM uploads WHERE id = ?');
+
+function removeUpload(id: string): void {
+  if (!isId(id)) return; // never build a path from anything else
+  rmSync(join(UPLOADS_DIR, id), { recursive: true, force: true });
+  delRow.run(id);
+}
+
+/**
+ * Deletes uploads no chat refers to anymore. `olderThanMs` keeps fresh uploads that a message
+ * hasn't been sent with yet. Returns how many were removed.
+ */
+export function pruneUploads(olderThanMs: number, onlyIds?: string[]): number {
+  let ids = (unreferenced().all(Date.now() - olderThanMs) as { id: string }[]).map((r) => r.id);
+  if (onlyIds) ids = ids.filter((id) => onlyIds.includes(id));
+  for (const id of ids) removeUpload(id);
+  return ids.length;
 }
 
 export function getUpload(id: string): Upload | null {

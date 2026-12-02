@@ -14,7 +14,7 @@ omnibots is **not an agent harness.** A harness is the agent loop itself: it sen
    You ── iPhone / laptop (web app, PWA)
            │  HTTPS over your tailnet · WebSocket for live updates · Web Push
            ▼
- ┌─────────────────────────── omnibots (control plane, on the MacBook Air) ───────────────────────────┐
+ ┌─────────────────────────── omnibots (control plane, on your always-on Mac) ───────────────────────┐
  │  sign-in & devices · chats & history · approvals relay · scheduler · notifications · search      │
  │  attachments · project allowlist · audit log · kill switch · machine status · computer-use tool  │
  │                     one common agent interface  ─  server/agents/types.ts                        │
@@ -64,7 +64,7 @@ In places omnibots acts as a **thin outer harness**: it adds a tool (computer us
 ### Agents ([server/agents/](server/agents/))
 - [`types.ts`](server/agents/types.ts) is the **common agent interface**: `startTurn(options, sink)` streams normalized events (`text`, `tool`, `session`, `notice`) and calls `requestApproval` when the harness needs permission. Adding another agent (Hermes, Ollama…) means writing one more adapter.
 - [`codex.ts`](server/agents/codex.ts) talks JSON-RPC over stdio to `codex app-server`, the protocol the Codex IDE extension and desktop app use. It supports threads, resuming, interrupting, and approval requests for commands, file edits, questions and MCP prompts.
-- [`claude.ts`](server/agents/claude.ts) uses the Claude Agent SDK with the Claude Code CLI installed on the Air, so it shares your login, settings, plugins and `~/.claude` permission rules. Approvals come through `canUseTool`.
+- [`claude.ts`](server/agents/claude.ts) uses the Claude Agent SDK with the Claude Code CLI installed on the host, so it shares your login, settings, plugins and `~/.claude` permission rules. Approvals come through `canUseTool`.
 - **Permission levels:** *Ask first* is Codex `untrusted` + workspace-write sandbox, or Claude `default`. *Auto-approve* hands the judgement to each harness's own risk reviewer: Claude Code's `auto` permission mode (a classifier approves safe actions and sends only the ones it can't clear to you as approval cards), or Codex `on-request` + workspace-write with `approvalsReviewer: auto_review` (a reviewer agent approves or blocks each escalation; blocks show up in the chat as a notice). Either can be switched on or off mid-chat and applies from the next message.
 
 ### Runs and data ([server/runs.ts](server/runs.ts))
@@ -79,12 +79,12 @@ Each chat is a timeline of items (user, assistant, tool, approval, notice, turn)
   - Agents are told never to type passwords, payment details or codes, never to buy anything, and never to change security settings.
   - On a locked screen the tools refuse straight away.
 - While omnibots runs, it keeps the display awake (`caffeinate -d`), which stops the screen saver from locking the screen.
-- Codex's own computer-use helper on the Air only works inside the Codex desktop app, which is why omnibots brings its own.
+- Codex's own computer-use helper only works inside the Codex desktop app, which is why omnibots brings its own.
 
 ### Everything else
 | Feature | Code | Notes |
 |---|---|---|
-| Push notifications | [server/push.ts](server/push.ts), [web/sw.js](web/sw.js) | Web Push (VAPID keys in `~/.omnibots/config/vapid.json`). On iPhone it only works from the Home Screen app. omnibots allows 2 s to open each connection, because the Air's link to Apple is slower than Node's default. |
+| Push notifications | [server/push.ts](server/push.ts), [web/sw.js](web/sw.js) | Web Push (VAPID keys in `~/.omnibots/config/vapid.json`). On iPhone it only works from the Home Screen app. omnibots allows 2 s to open each connection, because some home connections to Apple are slower than Node's default. |
 | Attachments | [server/uploads.ts](server/uploads.ts) | Up to 10 files of 20 MB each in `~/.omnibots/uploads`. Images go to the model as images, text files under 200 KB go inline, and other files by path. Non-images are only ever served as downloads. |
 | Automations | [server/automations.ts](server/automations.ts) | Every day, weekdays, weekly, or every N hours, in the Mac's time zone. A missed run happens once when the Mac is back. |
 | Search | [server/search.ts](server/search.ts) | SQLite for chats and messages, Spotlight (`mdfind`) for files in your home folder, skipping `node_modules`, `Library`, hidden folders, build output and package caches. Downloads refuse hidden folders, `~/Library` and anything outside home. |
@@ -99,7 +99,7 @@ Each chat is a timeline of items (user, assistant, tool, approval, notice, turn)
 
 ### Where it runs
 - **Host:** any always-on Mac (an M1 MacBook Air with 8 GB is enough), as launchd agent `dev.omnibots.server` on `127.0.0.1:4317`.
-- **Access:** `tailscale serve --https=8443`, so only your tailnet devices can reach it. The passcode is a second lock.
+- **Access:** `tailscale serve --bg --https=8443 4317`, so only your tailnet devices can reach it. The passcode is a second lock.
 - **Subscriptions:** Codex uses your **ChatGPT** subscription login, and Claude Code uses your **Claude** subscription login. No API keys are set anywhere omnibots runs, so all usage comes from your plans. The $ figure under Claude turns is the SDK's estimate of what it would cost on the API, not a charge. (If `ANTHROPIC_API_KEY` or an OpenAI key login were added, the CLIs would bill the key *instead of* the subscription. A subscription-first fallback is on the roadmap.)
 
 ### Everyday commands (on the host)
@@ -112,14 +112,21 @@ Each chat is a timeline of items (user, assistant, tool, approval, notice, turn)
 From another Mac: `ssh -t <host> ~/omnibots/bin/omnibots <command>`. To unlock the host's screen remotely, use Screen Sharing (`vnc://<host>`).
 
 ### One-time host setup
-1. In System Settings → Privacy & Security, turn on omnibots's Node (`~/.omnibots/runtime/bin/node`) under **Screen Recording** and **Accessibility**, then run `omnibots restart`.
-2. On each phone: open omnibots in Safari → Share → **Add to Home Screen**, open it from there, then turn on **Notifications** under "This device".
+1. In System Settings → Privacy & Security, turn on omnibots's Node (`~/.omnibots/runtime/bin/node`) under **Screen Recording** and **Accessibility**, then run `omnibots restart`. This is only needed for computer use.
+2. Publish it on your tailnet: `tailscale serve --bg --https=8443 4317`. `tailscale serve status` shows the `https://…ts.net:8443` address.
+
+### Put it on your phone
+- **iPhone:** connect Tailscale to the same tailnet, open the `https://…ts.net:8443` address in Safari, then Share → **Add to Home Screen**. Open omnibots from the new icon, sign in, and turn on **Notifications** under "This device". On iPhone, push notifications only work from the Home Screen app.
+- **Android:** open the same address in Chrome while connected to Tailscale, then ⋮ → **Install app**.
+- **Check it works:** start a run, leave the app, and confirm the notification opens the right chat.
 
 ### Developing
 ```bash
 npm install
 npm run dev          # http://127.0.0.1:4317 (uses ~/.omnibots unless OMNIBOTS_HOME is set)
 npm run typecheck
+npm test             # unit + smoke tests with a fake agent; no Codex or Claude needed
+npm run build:helper # build the Swift computer-use helper into build/
 OMNIBOTS_DEPLOY_HOST=<host> scripts/deploy.sh   # copy code + Node binary + Swift helper to the host and restart the service
 ```
 Requires Node 22.18 or newer (TypeScript runs directly, with built-in `node:sqlite`) and Xcode command line tools (`swiftc`) for the helper. Settings are environment variables: `OMNIBOTS_PORT`, `OMNIBOTS_HOME`, `OMNIBOTS_MAX_RUNS`, `OMNIBOTS_CODEX_MODEL`/`_EFFORT`, `OMNIBOTS_CLAUDE_MODEL`/`_EFFORT`, `OMNIBOTS_KEEP_AWAKE`.
@@ -133,9 +140,8 @@ Requires Node 22.18 or newer (TypeScript runs directly, with built-in `node:sqli
 
 The full plan is in [docs/ROADMAP.md](docs/ROADMAP.md). Background: [vision](docs/VISION.md), [multi-machine design](docs/multi-machine.md), [brand brief](docs/brand-brief.md).
 
-- **Limits today:** one host, two concurrent runs, and the main display only. Computer use needs the Air awake and unlocked. Some harness requests aren't relayed yet: Claude's multiple-choice questions (it's told to ask in text) and Codex's requests for extra permissions (refused).
-- **Next:** API-key fallback when a subscription limit is hit (keys in Keychain, subscription first), file explorer and terminal, passkeys, more adapters (Hermes, Ollama), access without Tailscale (Cloudflare Tunnel + Access), and the MacBook Pro as a second host.
-- **Housekeeping:** this folder isn't in git yet.
+- **Limits today:** one host, two concurrent runs, and the main display only. Computer use needs the host awake and unlocked. Some harness requests aren't relayed yet: Claude's multiple-choice questions (it's told to ask in text) and Codex's requests for extra permissions (refused).
+- **Next:** see [docs/ROADMAP.md](docs/ROADMAP.md): first a public v0.1 (clean install guide, demo), then several machines, the Omni persona, more adapters, and voice.
 
 ---
 

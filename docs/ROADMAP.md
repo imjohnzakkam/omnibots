@@ -8,8 +8,8 @@ This is the build plan for omnibots, from the current single-Mac app to an open-
 
 - One Mac hub runs Codex and Claude Code, with approvals, automations, computer use, push notifications, search and an audit log.
 - About 3,000 lines of server TypeScript and a plain HTML/CSS/JS front end with no build step.
+- **Tests and CI:** done. `npm test` (22 tests with a fake agent, plus an HTTP smoke test) and GitHub Actions on macOS.
 - **Gaps:**
-  - **Tests and CI:** there are no tests and no CI.
   - **Platform:** it is macOS-only (launchd, `mdfind`, `caffeinate`, a Swift input helper).
   - **Setup:** the setup docs assume the author's own machines.
   - **Machines:** it supports only one machine.
@@ -40,13 +40,29 @@ v0.1 public-ready ──▶ v0.2 machines ──▶ v0.4 ecosystem ──▶ lat
 
 **Goal:** someone who has never seen omnibots can install it, sign in, run an agent, and understand the security model.
 
+**The pitch for v0.1:** start Codex or Claude Code on your Mac, close the browser, and approve or steer the run from your phone. One reliable Mac is enough to show why omnibots is worth installing; multi-machine support can wait for v0.2.
+
+### Done: fixes from the first external review (Dec 2026)
+| Fix | Regression test |
+|---|---|
+| **Stop and Stop all report what really happened.** Adapters say whether the harness accepted the stop; omnibots waits for the run to end before saying "stopped". The kill switch force-stops an agent (it shuts Codex down) when its harness refuses or ignores the stop, and reports `stopped / finished / failed / stillRunning` | `test/runs.test.ts` |
+| **Restart recovery:** approvals still pending when omnibots restarts are marked cancelled, and interrupted chats get a notice | `test/restart.test.ts` |
+| **Automations:** only an automation's latest run can set its status, so an older overlapping run finishing last can't overwrite it | `test/automations.test.ts` |
+| A failed metrics sample no longer crashes the server (unhandled `'error'` event) | — |
+| An adapter that throws on start no longer leaks a run slot; a failure while recording a run's end can't leave the chat stuck "running" | `test/runs.test.ts` |
+| Host and client IP come from Fastify's trusted-proxy handling, not raw `X-Forwarded-*` headers | — |
+| Deleting a chat deletes its uploaded files; unsent uploads expire after a day; the audit log keeps at most a year / 100,000 entries | `test/safety.test.ts` |
+| The deploy script builds the helper for the Mac's own CPU; `npm run build:helper` for local development | CI builds it |
+| Leftover names from an earlier codename: `req.kz` became `req.auth`, and the `kz-*` browser keys are migrated to `omnibots-*` | — |
+
 ### A. Safety net
 | # | Item | Done when |
 |---|---|---|
-| A1 | **Test harness.** Use `node:test` (built in, no new dependency) with a `FakeAdapter` that emits scripted `AgentEvent`s and approval requests | `npm test` runs locally |
-| A2 | **Core tests:** a run lifecycle (start → stream → approval → done), cancel, the concurrency limit, a restart leaving nothing "running", the project allowlist (`resolveProject` rejects `..`, symlinks, hidden folders), and auth lockout | Covers `runs.ts`, `projects.ts`, `auth.ts` |
-| A3 | **HTTP smoke test.** Boot the server with a temp `OMNIBOTS_HOME`, sign in, create a chat with the fake adapter, and read it over the WebSocket | Catches route and wiring breaks |
-| A4 | **CI:** GitHub Actions on macOS for typecheck + tests on every PR, plus `swiftc` building the helper | A red or green check on each PR |
+| A1 | ~~**Test harness:** `node:test` with a `FakeAdapter`~~ | Done |
+| A2 | ~~**Core tests:** run lifecycle, stop, concurrency, restart, allowlist, auth lockout~~ | Done |
+| A3 | ~~**HTTP smoke test**~~ (sign-in, API, stop-all, origin checks). Still to add: a chat over the WebSocket with the fake adapter | Partly done |
+| A4 | ~~**CI:** GitHub Actions on macOS: typecheck, tests, helper build~~ | Done; confirm the first run is green on GitHub |
+| A5 | **Adapter tests against real protocol traffic:** recorded Codex app-server and Claude SDK message logs replayed through `codex.ts` and `claude.ts`, including Codex refusing `turn/interrupt` | The adapters are covered, not only `runs.ts` |
 
 ### B. Install and docs for strangers
 | # | Item | Done when |
@@ -56,6 +72,8 @@ v0.1 public-ready ──▶ v0.2 machines ──▶ v0.4 ecosystem ──▶ lat
 | B3 | **Prebuilt helper:** release the Swift `omnibots-input` binary on GitHub Releases, or build it during setup, so Xcode isn't required for people who don't need computer use | Computer use is optional at install |
 | B4 | **Config docs:** every `OMNIBOTS_*` variable and `projects.json`, in `docs/configuration.md` | — |
 | B5 | **Troubleshooting page:** permissions, a locked screen, iOS push only working from the Home Screen app, subscription vs API-key billing | — |
+| B6 | **30-second demo** at the top of the README: start a run on the Mac, approve from the phone's lock-screen notification, watch it finish | The README sells the core workflow in one glance |
+| B7 | **QR code for phone setup:** `omnibots setup` (and the Mac's own browser view) shows a QR code of the tailnet address, so the phone opens the right instance in one scan | No typing `…ts.net:8443` on a phone |
 
 ### C. Project hygiene
 | # | Item | Done when |
@@ -73,6 +91,7 @@ v0.1 public-ready ──▶ v0.2 machines ──▶ v0.4 ecosystem ──▶ lat
 | D2 | Relay Codex's extra-permission requests instead of refusing them | — |
 | D3 | Make the hostname-based UI text ("Sign in to …") configurable as a display name | — |
 | D4 | Replace the leftover "k" app icon with a neutral placeholder until v0.3 assets land | — |
+| D5 | **Pause after Stop all:** refuse new runs until the user lifts it (planned for v0.2 M11, but useful on one Mac too) | — |
 
 **Release check for v0.1:** CI is green, a fresh Mac install works by following the README, and the security docs are reviewed.
 
@@ -154,6 +173,7 @@ M1 and M2 come first. M3 to M7 are the core. M8 to M11 can proceed in parallel o
 - **File explorer and terminal panes** per machine.
 - **Chat handoff between machines:** start a new chat on another machine with a summary of the old one.
 - **Hub failover:** restore the hub from a backup onto another machine.
+- **App Store companion app:** native pairing with your Mac and an approvals inbox. Apple's review guidelines expect more than a wrapped website, so this has to be a real native app, not the PWA in a shell.
 
 ## Out of scope (on purpose)
 

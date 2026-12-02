@@ -9,7 +9,7 @@ import { UPLOADS_DIR } from '../uploads.ts';
 import { findBin } from '../agents.ts';
 import {
   clip, oneLine, computerTitle, promptWithFiles,
-  type AgentAdapter, type AgentDescriptor, type AgentEvent, type RunningTurn, type TurnOptions, type TurnResult, type TurnSink,
+  type AgentAdapter, type AgentDescriptor, type AgentEvent, type CancelOutcome, type RunningTurn, type TurnOptions, type TurnResult, type TurnSink,
 } from './types.ts';
 
 const EFFORTS: EffortLevel[] = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -238,11 +238,13 @@ export class ClaudeAdapter implements AgentAdapter {
 
     return {
       done: done.catch((err: Error): TurnResult => (cancelled ? { status: 'interrupted' } : { status: 'failed', error: err.message })),
-      cancel: async () => {
+      // The graceful interrupt gets 4 s; then the abort ends the Claude Code process, so the stop always lands.
+      cancel: async (): Promise<CancelOutcome> => {
         cancelled = true;
         const graceful = q ? Promise.resolve(q.interrupt()).catch(() => {}) : Promise.resolve();
         await Promise.race([graceful, new Promise((r) => setTimeout(r, 4000))]);
         abort.abort();
+        return { accepted: true };
       },
     };
   }

@@ -111,15 +111,23 @@ export type TurnResult = {
   durationMs?: number;
 };
 
+/** What the harness said when asked to stop. `accepted` is not "stopped": wait for `done` for the real outcome. */
+export type CancelOutcome = { accepted: boolean; error?: string };
+
 export type RunningTurn = {
   done: Promise<TurnResult>;
-  cancel(): Promise<void>;
+  cancel(): Promise<CancelOutcome>;
 };
 
 export interface AgentAdapter {
   readonly id: AgentId;
   describe(): Promise<AgentDescriptor>;
   startTurn(opts: TurnOptions, sink: TurnSink): RunningTurn;
+  /**
+   * Last resort for the kill switch: end every turn this adapter is running, even if the
+   * harness ignored or refused a normal stop request. Turns end as 'interrupted'.
+   */
+  forceStopAll?(): Promise<void>;
 }
 
 // ---------- small shared helpers ----------

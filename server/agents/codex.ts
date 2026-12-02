@@ -11,7 +11,7 @@ import { findBin } from '../agents.ts';
 import {
   clip, oneLine, computerTitle, promptWithFiles,
   type AgentAdapter, type AgentDescriptor, type AgentEvent, type ApprovalDecision, type ModelOption,
-  type RunningTurn, type TurnOptions, type TurnResult, type TurnSink,
+  type CancelOutcome, type RunningTurn, type TurnOptions, type TurnResult, type TurnSink,
 } from './types.ts';
 
 type Json = any; // the app-server protocol is large; we only touch the fields we use
@@ -27,7 +27,8 @@ class AppServer {
   private nextId = 0;
   private pending = new Map<number, { resolve: (v: Json) => void; reject: (e: Error) => void }>();
   private threads = new Map<string, ThreadHandler>();
-  private exitListeners = new Set<(reason: string) => void>();
+  private exitListeners = new Set<(reason: string, intentional: boolean) => void>();
+  private killing = false;
 
   private readonly bin: string;
   constructor(bin: string) {
@@ -45,12 +46,14 @@ class AppServer {
     createInterface({ input: proc.stdout }).on('line', (line) => this.onLine(line));
     proc.stderr.on('data', () => { /* Codex logs to stderr; ignore */ });
     proc.on('exit', (code, signal) => {
-      const reason = `Codex app-server exited (${signal ?? code})`;
+      const intentional = this.killing;
+      this.killing = false;
+      const reason = intentional ? 'Codex was shut down to stop it' : `Codex app-server exited (${signal ?? code})`;
       this.proc = null;
       this.ready = null;
       for (const p of this.pending.values()) p.reject(new Error(reason));
       this.pending.clear();
-      for (const l of this.exitListeners) l(reason);
+      for (const l of [...this.exitListeners]) l(reason, intentional);
     });
     await this.request('initialize', {
       clientInfo: { name: 'omnibots', title: 'omnibots', version: '0.2.0' },
@@ -109,7 +112,19 @@ class AppServer {
     return () => { if (this.threads.get(threadId) === h) this.threads.delete(threadId); };
   }
 
-  onExit(fn: (reason: string) => void): () => void {
+  /** Ends the app-server process, and with it every Codex turn. Resolves once it has exited. */
+  async kill(): Promise<void> {
+    const proc = this.proc;
+    if (!proc) return;
+    this.killing = true;
+    const exited = new Promise<void>((r) => proc.once('exit', () => r()));
+    proc.kill('SIGTERM');
+    const hard = setTimeout(() => proc.kill('SIGKILL'), 3_000);
+    await exited;
+    clearTimeout(hard);
+  }
+
+  onExit(fn: (reason: string, intentional: boolean) => void): () => void {
     this.exitListeners.add(fn);
     return () => this.exitListeners.delete(fn);
   }
@@ -305,7 +320,8 @@ export class CodexAdapter implements AgentAdapter {
           }
         },
       });
-      const stopOnExit = server.onExit((reason) => finish({ status: 'failed', error: reason }));
+      const stopOnExit = server.onExit((reason, intentional) =>
+        finish(cancelled || intentional ? { status: 'interrupted', error: intentional ? reason : undefined } : { status: 'failed', error: reason }));
 
       try {
         const res = await server.request('turn/start', {
@@ -318,7 +334,11 @@ export class CodexAdapter implements AgentAdapter {
           effort: opts.effort || null,
         });
         turnId = res.turn.id;
-        if (cancelled) await server.request('turn/interrupt', { threadId, turnId }).catch(() => {});
+        if (cancelled) {
+          await server.request('turn/interrupt', { threadId, turnId }).catch((err: Error) => {
+            sink.event({ type: 'notice', message: `Codex did not accept the stop request: ${err.message}` });
+          });
+        }
         return await finished;
       } finally {
         abort.abort();
@@ -329,14 +349,24 @@ export class CodexAdapter implements AgentAdapter {
 
     return {
       done: done.catch((err: Error): TurnResult => ({ status: cancelled ? 'interrupted' : 'failed', error: err.message })),
-      cancel: async () => {
+      // Stopping also aborts approvals: anything still waiting, or asked later, is declined.
+      cancel: async (): Promise<CancelOutcome> => {
         cancelled = true;
         abort.abort();
-        if (threadId && turnId && this.server) {
-          await this.server.request('turn/interrupt', { threadId, turnId }).catch(() => {});
+        // Not started yet: the interrupt is sent as soon as Codex returns the turn id (above).
+        if (!threadId || !turnId || !this.server) return { accepted: true };
+        try {
+          await this.server.request('turn/interrupt', { threadId, turnId });
+          return { accepted: true };
+        } catch (err) {
+          return { accepted: false, error: (err as Error).message };
         }
       },
     };
+  }
+
+  async forceStopAll(): Promise<void> {
+    await this.server?.kill();
   }
 }
 

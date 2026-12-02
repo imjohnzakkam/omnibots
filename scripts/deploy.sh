@@ -30,7 +30,7 @@ echo "  Node $("$NODE_BIN" -v) copied"
 HELPER="$APP_DIR/build/omnibots-input"
 if [[ ! -x "$HELPER" || "$APP_DIR/computer/omnibots-input.swift" -nt "$HELPER" ]]; then
   mkdir -p "$APP_DIR/build"
-  swiftc -O -target arm64-apple-macos13 "$APP_DIR/computer/omnibots-input.swift" -o "$HELPER"
+  swiftc -O -target "$(uname -m)-apple-macos13" "$APP_DIR/computer/omnibots-input.swift" -o "$HELPER"
 fi
 rsync -az "$HELPER" "$HOST:.omnibots/runtime/bin/omnibots-input"
 echo "  computer-use helper copied"

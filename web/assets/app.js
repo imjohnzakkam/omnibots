@@ -7,6 +7,16 @@
     get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
     set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
   };
+  // Older versions saved preferences under "kz-…" keys; move them to "omnibots-…" once.
+  try {
+    const OLD = 'kz-';
+    for (const k of Object.keys(localStorage)) {
+      if (!k.startsWith(OLD)) continue;
+      const nk = 'omnibots-' + k.slice(OLD.length);
+      if (localStorage.getItem(nk) == null) localStorage.setItem(nk, localStorage.getItem(k));
+      localStorage.removeItem(k);
+    }
+  } catch {}
 
   const GiB = 1024 ** 3;
   const fmtRate = (b) => (b == null ? '–' : b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB/s' : (b / 1e3).toFixed(0) + ' KB/s');
@@ -88,8 +98,8 @@
   const toolIcon = (t) => I[t] ?? (t === 'mcp' || t === 'agent' || t === 'plan' ? I.tool : I.tool);
 
   /* ---------- Sidebar (collapsible on desktop) ---------- */
-  const setSide = (collapsed) => { document.body.classList.toggle('side-collapsed', collapsed); store.set('kz-side', collapsed ? '1' : '0'); };
-  setSide(store.get('kz-side') === '1');
+  const setSide = (collapsed) => { document.body.classList.toggle('side-collapsed', collapsed); store.set('omnibots-side', collapsed ? '1' : '0'); };
+  setSide(store.get('omnibots-side') === '1');
   $('#sideCollapse').onclick = () => setSide(true);
   $('#sideExpand').onclick = () => setSide(false);
   document.addEventListener('keydown', (e) => {
@@ -263,11 +273,11 @@
   function renderPickers() {
     const conv = currentConv();
     const firstAvailable = S.agents.find((a) => a.available)?.id ?? 'codex';
-    const saved = store.get('kz-agent');
+    const saved = store.get('omnibots-agent');
     sel.agent = conv?.agent ?? (agentById(saved)?.available ? saved : firstAvailable);
     sel.model = conv?.model ?? agentById(sel.agent)?.defaultModel ?? '';
     sel.effort = pickEffort(sel.agent, sel.model, conv?.effort ?? undefined);
-    const savedProject = store.get('kz-project');
+    const savedProject = store.get('omnibots-project');
     sel.project = conv?.cwd ?? (S.projects.some((p) => p.path === savedProject) ? savedProject : S.projects[0]?.path ?? '');
     sel.access = conv?.access ?? 'ask';
     sel.computer = conv ? !!conv.computer_use : false;
@@ -313,7 +323,7 @@
         title="${esc(a.available ? a.name : a.unavailableReason ?? 'Unavailable')}"><span class="pick-ico">${agentMark(a.id)}</span>${esc(a.name)}</button>`).join('');
     $$('#agentSeg button').forEach((b) => (b.onclick = () => {
       sel.agent = b.dataset.agent;
-      store.set('kz-agent', sel.agent);
+      store.set('omnibots-agent', sel.agent);
       sel.model = agentById(sel.agent)?.defaultModel ?? '';
       sel.effort = pickEffort(sel.agent, sel.model);
       renderComposerControls();
@@ -377,7 +387,7 @@
   $('#epModelBtn').onclick = () => { $('#epMain').hidden = true; $('#epModels').hidden = false; };
   $('#epBack').onclick = showEffortPage;
 
-  const setProject = (v) => { sel.project = v; store.set('kz-project', v); renderComposerControls(); };
+  const setProject = (v) => { sel.project = v; store.set('omnibots-project', v); renderComposerControls(); };
   $('#projSel').onchange = (e) => setProject(e.target.value);
   $('#cuSwitch').onchange = (e) => { sel.computer = e.target.checked; renderComposerControls(); };
   $('#autoSwitch').onchange = (e) => { sel.access = e.target.checked ? 'auto' : 'ask'; renderComposerControls(); };
@@ -462,13 +472,29 @@
       openConversation(row.dataset.id);
       tab = 'chat'; renderView();
     }));
-    $$('[data-stop]', el).forEach((b) => (b.onclick = () => { b.disabled = true; api('POST', `/api/conversations/${b.dataset.stop}/cancel`).catch(() => {}); }));
+    $$('[data-stop]', el).forEach((b) => (b.onclick = () => { b.disabled = true; stopOne(b.dataset.stop).finally(() => (b.disabled = false)); }));
   }
   setInterval(() => S.running.length && renderRunning(), 5000);
 
+  /** Stops one chat's run and tells the user if the agent didn't actually stop. */
+  async function stopOne(id) {
+    try {
+      const r = await api('POST', `/api/conversations/${id}/cancel`);
+      if (r.outcome === 'refused') alert(`The agent did not accept the stop request${r.error ? ` (${r.error})` : ''}. It is still running. Use Stop all agents to force it.`);
+    } catch (e) {
+      alert(e.message);
+    }
+  }
+
   $('#kill').onclick = async () => {
     if (!confirm('Stop every running agent now?')) return;
-    await api('POST', '/api/agents/stop-all').catch((e) => alert(e.message));
+    try {
+      const r = await api('POST', '/api/agents/stop-all');
+      if (r.stillRunning) alert(`${r.stillRunning} agent run(s) are STILL RUNNING after the stop request. Check the Activity log.`);
+      else if (r.finished && !r.stopped) alert('Nothing to stop: the runs had already finished.');
+    } catch (e) {
+      alert(e.message);
+    }
   };
 
   /* ---------- Timeline ---------- */
@@ -750,7 +776,7 @@
   for (const id of ['#send', '#stop', '#plusBtn', '#modelBtn']) $(id).addEventListener('pointerdown', (e) => e.preventDefault());
   $('#stop').onclick = async () => {
     $('#stop').disabled = true;
-    await api('POST', `/api/conversations/${S.current}/cancel`).catch((e) => alert(e.message));
+    await stopOne(S.current);
     $('#stop').disabled = false;
   };
 
@@ -1076,10 +1102,10 @@
       t.setAttribute('aria-expanded', String(!collapsed));
       $(`.collapsible[data-section="${key}"]`).hidden = collapsed;
     };
-    apply(store.get(`kz-col-${key}`) === '1');
+    apply(store.get(`omnibots-col-${key}`) === '1');
     t.onclick = () => {
       const collapsed = t.getAttribute('aria-expanded') === 'true';
-      store.set(`kz-col-${key}`, collapsed ? '1' : '0');
+      store.set(`omnibots-col-${key}`, collapsed ? '1' : '0');
       apply(collapsed);
     };
   }

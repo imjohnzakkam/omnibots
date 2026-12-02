@@ -1,0 +1,49 @@
+#!/bin/zsh
+# omnibots host control. Run on the Mac that hosts omnibots.
+#   omnibots passcode   set or change the sign-in passcode (signs out every device)
+#   omnibots status     is the server up?
+#   omnibots restart    restart the background service
+#   omnibots stop       stop it until the next `omnibots start` or login
+#   omnibots start      install/refresh the background service and start it
+#   omnibots logs       follow the server log
+set -euo pipefail
+
+APP_DIR="${0:A:h:h}"
+LABEL="dev.omnibots.server"
+DOMAIN="gui/$(id -u)"
+PORT="${OMNIBOTS_PORT:-4317}"
+NODE="${OMNIBOTS_NODE:-$HOME/.omnibots/runtime/bin/node}"
+[[ -x "$NODE" ]] || NODE="$(command -v node || true)"
+[[ -x "$NODE" ]] || { echo "Node.js not found. Expected it at ~/.omnibots/runtime/bin/node" >&2; exit 1; }
+
+case "${1:-status}" in
+  passcode)
+    exec "$NODE" --disable-warning=ExperimentalWarning "$APP_DIR/server/cli/set-passcode.ts"
+    ;;
+  start)
+    exec "$APP_DIR/scripts/install-launchd.sh"
+    ;;
+  restart)
+    launchctl kickstart -k "$DOMAIN/$LABEL" && echo "omnibots restarted"
+    ;;
+  stop)
+    launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null && echo "omnibots stopped" || echo "omnibots was not running"
+    ;;
+  logs)
+    exec tail -n 50 -f "$HOME/.omnibots/logs/server.log"
+    ;;
+  status)
+    if curl -fsS -m 2 "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; then
+      echo "omnibots is running on 127.0.0.1:$PORT"
+    else
+      echo "omnibots is NOT responding on 127.0.0.1:$PORT"
+    fi
+    TS=/Applications/Tailscale.app/Contents/MacOS/Tailscale
+    [[ -x $TS ]] || TS="$(command -v tailscale || true)"
+    [[ -n "$TS" ]] && "$TS" serve status 2>/dev/null | sed 's/^/  /' || true
+    ;;
+  *)
+    sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+    exit 1
+    ;;
+esac

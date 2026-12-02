@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+<meta name="theme-color" content="#f6f6f4" />
+<meta name="omnibots-version" content="__OMNIBOTS_VERSION__" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="omnibots" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<link rel="manifest" href="/assets/manifest.webmanifest" />
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="/assets/icon-180.png" />
+<title>omnibots</title>
+<script src="/assets/theme.js"></script>
+<link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body data-mtab="chat">
+
+<div class="scrim" id="scrim"></div>
+<button class="update-pill" id="updateBtn" hidden>
+  <svg class="icon" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg>Update
+</button>
+
+<div class="app">
+
+  <header class="m-head">
+    <button class="icon-btn" id="openDrawer" aria-label="Open chats">
+      <svg class="icon" viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+      <i class="badge-dot" id="drawerBadge" hidden></i>
+    </button>
+    <div class="m-title" id="mTitle"><span class="wordmark">omnibots<span>.</span></span></div>
+    <button class="icon-btn m-update" id="mUpdateBtn" aria-label="Update omnibots" title="Update available" hidden>
+      <svg class="icon" viewBox="0 0 24 24" style="width:19px;height:19px"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg>
+      <i class="update-dot"></i>
+    </button>
+    <button class="icon-btn" id="mNewChat" aria-label="New chat">
+      <svg class="icon" viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+  </header>
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="wordmark">omnibots<span>.</span></div>
+      <button class="icon-btn" id="sideCollapse" aria-label="Hide sidebar" title="Hide sidebar (⌘\)">
+        <svg class="icon" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9 4.5v15"/></svg>
+      </button>
+    </div>
+
+    <div class="host">
+      <div class="host-icon">
+        <svg class="icon" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.6"/><path d="M2 19h20"/></svg>
+      </div>
+      <div class="host-meta">
+        <div class="host-name" data-host-name>Connecting…</div>
+        <div class="host-sub"><i class="dot" data-conn-dot></i><span id="connText">Connecting</span></div>
+      </div>
+    </div>
+
+    <button class="btn-new" id="newChat">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      New chat
+    </button>
+    <button class="search-btn" id="searchBtn">
+      <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-3.8-3.8"/></svg>
+      <span>Search</span><kbd>⌘K</kbd>
+    </button>
+
+    <div class="side-scroll">
+      <button class="nav-label side-toggle" data-collapse="chats" aria-expanded="true"><span>Chats</span><svg class="icon chev" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
+      <div class="collapsible" data-section="chats"><nav class="conv-list" id="convList"><div class="empty">No chats yet</div></nav></div>
+
+      <div class="nav-label side-head"><button class="side-toggle inline" data-collapse="autos" aria-expanded="true"><span>Automations</span><svg class="icon chev" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
+        <button class="mini-btn" id="newAuto" aria-label="New automation" title="New automation"><svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+      <div class="collapsible" data-section="autos"><nav class="auto-list" id="autoList"><div class="empty">No automations yet</div></nav></div>
+
+      <div class="nav-label">This device</div>
+      <label class="side-row"><span>Notifications</span><input type="checkbox" class="switch" id="pushSwitch" /></label>
+      <div class="side-hint" id="pushHint" hidden></div>
+
+      <details class="side-details">
+        <summary class="nav-label">Signed-in devices</summary>
+        <div class="devices" id="devices"><div class="empty">Loading…</div></div>
+      </details>
+    </div>
+
+    <div class="sidebar-foot">
+      <button class="icon-btn" id="themeToggle" aria-label="Switch light or dark">
+        <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+      <span style="flex:1"></span>
+      <button class="text-btn" id="signOut">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>
+        Sign out
+      </button>
+    </div>
+  </aside>
+
+  <!-- Chat -->
+  <main class="panel chat">
+    <div class="chat-head">
+      <button class="icon-btn side-expand" id="sideExpand" aria-label="Show sidebar" title="Show sidebar (⌘\)">
+        <svg class="icon" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9 4.5v15"/></svg>
+      </button>
+      <button class="icon-btn side-expand" id="sideNew" aria-label="New chat" title="New chat">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <div class="chat-title-wrap">
+        <div class="chat-title" id="chatTitle">New chat</div>
+        <div class="chat-meta" id="chatMeta"></div>
+      </div>
+      <button class="icon-btn" id="deleteChat" aria-label="Delete chat" hidden>
+        <svg class="icon" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>
+      </button>
+    </div>
+
+    <div class="messages" id="messages">
+      <div class="thread" id="thread"></div>
+    </div>
+
+    <div class="composer-wrap">
+      <div class="banner" id="offlineBanner"><span class="spinner"></span>Connection lost. Reconnecting…</div>
+      <div class="composer" id="composer">
+        <div class="attach-row" id="attachRow" hidden></div>
+        <textarea id="input" rows="1" placeholder="Give your agent a task…"></textarea>
+        <div class="composer-row">
+          <button class="c-btn" id="plusBtn" aria-label="Project and tools" aria-haspopup="dialog" aria-expanded="false">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <div class="c-pills" id="pills"></div>
+          <span class="spacer"></span>
+          <button class="effort-pill" id="modelBtn" aria-haspopup="dialog" aria-expanded="false" title="Model and thinking">
+            <span class="dim" id="pillModel"></span><span id="pillEffort">Effort</span><svg class="icon chev" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg>
+          </button>
+          <button class="send" id="send" disabled aria-label="Send"><svg class="icon" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+          <button class="send stop" id="stop" hidden aria-label="Stop"><svg class="icon" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none"/></svg></button>
+        </div>
+
+        <!-- Effort popover: thinking slider; tap the model name to switch agent/model -->
+        <div class="popover pop-right" id="modelPop" role="dialog" aria-label="Model and thinking" hidden>
+          <div id="epMain">
+            <button class="ep-model-row" id="epModelBtn">
+              <span class="ep-ico" id="agentIco">C</span>
+              <span class="ep-model-name" id="modelLabel">Model</span>
+              <svg class="icon" viewBox="0 0 24 24"><path d="m10 7 5 5-5 5"/></svg>
+            </button>
+            <div class="ep-think" id="thinkBox">
+              <div class="ep-think-head">
+                <span>Thinking</span>
+                <span class="ep-think-val"><b id="thinkVal">Medium</b>
+                  <button class="ep-reset" id="epReset" aria-label="Back to the default" title="Back to the default"><svg class="icon" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg></button>
+                </span>
+              </div>
+              <div class="ep-slider" id="thinkSlider">
+                <input type="range" id="thinkRange" min="0" max="4" step="1" value="1" aria-label="Thinking level" />
+                <div class="ep-dots" id="thinkTicks"></div>
+              </div>
+              <div class="ep-ends"><span id="thinkMin">Low</span><span id="thinkMax">Max</span></div>
+            </div>
+            <div class="pop-note" id="modelNote"></div>
+          </div>
+          <div id="epModels" hidden>
+            <div class="ep-back"><button id="epBack" aria-label="Back"><svg class="icon" viewBox="0 0 24 24"><path d="m14 7-5 5 5 5"/></svg></button><span>Agent and model</span></div>
+            <div class="seg-agents" id="agentSeg"></div>
+            <div class="model-list" id="modelList"></div>
+          </div>
+        </div>
+
+        <!-- + popover: project and tools -->
+        <div class="popover" id="plusPop" role="dialog" aria-label="Project and tools" hidden>
+          <button class="pop-row pop-btn" id="attachBtn" type="button">
+            <span class="pop-ico"><svg class="icon" viewBox="0 0 24 24"><path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.7 4.7l-8.4 8.4a1.7 1.7 0 0 1-2.4-2.4L14.5 7"/></svg></span>
+            <span class="pop-text"><span>Add photos &amp; files</span><small>Up to 10, 20 MB each</small></span><span></span>
+          </button>
+          <input type="file" id="fileInput" multiple hidden />
+          <label class="pop-row">
+            <span class="pop-ico"><svg class="icon" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></svg></span>
+            <span class="pop-text"><span>Project</span><small id="projNote">The agent works here</small></span>
+            <select id="projSel" aria-label="Project folder"></select>
+          </label>
+          <label class="pop-row">
+            <span class="pop-ico"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span>
+            <span class="pop-text"><span>Computer use</span><small>See and control this Mac's screen</small></span>
+            <input type="checkbox" class="switch" id="cuSwitch" />
+          </label>
+          <label class="pop-row">
+            <span class="pop-ico"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
+            <span class="pop-text"><span>Auto-approve</span><small id="autoNote">Asks only when something looks risky</small></span>
+            <input type="checkbox" class="switch" id="autoSwitch" />
+          </label>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Workspace -->
+  <section class="panel workspace">
+    <div class="ws-head">
+      <div class="ws-title">Live workspace <span class="live-tag" id="liveTag"><i class="dot" data-conn-dot></i>LIVE</span></div>
+    </div>
+    <div class="segmented" id="segmented">
+      <button class="on" data-seg="overview">Overview</button>
+      <button data-seg="activity">Activity</button>
+    </div>
+
+    <div class="ws-body">
+      <div class="section" data-sec="running">
+        <div class="section-label"><span>Running now</span><span id="runCount"></span></div>
+        <div class="list" id="running"><div class="empty">No agents running</div></div>
+        <button class="kill" id="kill" hidden>
+          <svg class="icon" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+          Stop all agents
+        </button>
+      </div>
+
+      <div class="section" data-sec="screen">
+        <div class="section-label"><span>Screen</span><span id="screenMeta"></span></div>
+        <div class="screen-card">
+          <a class="screen-shot" id="screenShot" target="_blank" rel="noopener" hidden><img alt="Latest screenshot from computer use" id="screenImg" /></a>
+          <div class="screen-perms" id="screenPerms"></div>
+        </div>
+      </div>
+
+      <div class="section" data-sec="system">
+        <div class="section-label"><span>Host system</span><span id="uptime"></span></div>
+        <div class="metrics">
+          <div class="metric">
+            <div class="metric-top"><span>CPU</span><span id="chip"></span></div>
+            <div class="metric-val"><span id="cpu">–</span><small>%</small></div>
+            <svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="area" id="sparkArea"/><path class="line" id="sparkLine"/></svg>
+          </div>
+          <div class="metric">
+            <div class="metric-top"><span>Memory</span><span id="memTotal"></span></div>
+            <div class="metric-val"><span id="mem">–</span><small> GB used</small></div>
+            <div class="bar"><i id="memBar"></i></div>
+          </div>
+          <div class="metric">
+            <div class="metric-top"><span>Battery</span><span id="batState"></span></div>
+            <div class="metric-val"><span id="bat">–</span><small id="batUnit">%</small></div>
+            <div class="bar"><i id="batBar"></i></div>
+          </div>
+          <div class="metric">
+            <div class="metric-top"><span>Storage</span><span id="diskTotal"></span></div>
+            <div class="metric-val"><span id="disk">–</span><small> GB free</small></div>
+            <div class="bar"><i id="diskBar"></i></div>
+          </div>
+          <div class="metric wide">
+            <div class="metric-top"><span>Network</span><span>via tailnet</span></div>
+            <div class="net-row">
+              <span><b>Latency</b><span id="rtt">–</span></span>
+              <span><b>Down</b><span id="down">–</span></span>
+              <span><b>Up</b><span id="up">–</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section" data-sec="processes">
+        <div class="section-label"><span>Top processes</span><span>by CPU</span></div>
+        <div class="list" id="procs"><div class="empty">Waiting for data…</div></div>
+      </div>
+
+      <div class="section" data-sec="agents">
+        <div class="section-label"><span>Agents on this Mac</span><span id="agentCount"></span></div>
+        <div class="list" id="agents"><div class="empty">Looking for agents…</div></div>
+      </div>
+
+      <div class="section" data-sec="activity" hidden>
+        <div class="section-label"><span>Activity log</span><span>audit trail</span></div>
+        <div class="terminal" id="activity"></div>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabbar">
+    <button class="tab on" data-tab="chat"><svg class="icon" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.7 7.1L4 20l1-4.1A8 8 0 1 1 20 12z"/></svg>Chat</button>
+    <button class="tab" data-tab="agents"><svg class="icon" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3"/><circle cx="17" cy="10" r="2.3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M14.5 19a4 4 0 0 1 6.5-3"/></svg>Agents<i class="tab-badge" id="tabBadge" hidden></i></button>
+    <button class="tab" data-tab="system"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.6"/><path d="M2 19h20"/></svg>Mac</button>
+  </nav>
+</div>
+
+<!-- Search palette (⌘K) -->
+<div class="palette-scrim" id="palette" hidden>
+  <div class="palette" role="dialog" aria-label="Search">
+    <div class="pal-input">
+      <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-3.8-3.8"/></svg>
+      <input id="palInput" type="search" placeholder="Search chats, messages, automations, files…" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" />
+      <button class="pal-close" id="palClose" type="button">Cancel</button>
+    </div>
+    <div class="pal-results" id="palResults" role="listbox"></div>
+    <div class="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span></div>
+  </div>
+</div>
+
+<!-- Automation editor -->
+<div class="modal-scrim" id="autoModal" hidden>
+  <form class="modal" id="autoForm" autocomplete="off">
+    <div class="modal-head"><b id="autoHeading">New automation</b>
+      <button type="button" class="icon-btn" id="autoClose" aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="modal-body" id="autoBody">
+    <label class="field"><span>Name</span><input name="name" maxlength="80" placeholder="Morning brief" required /></label>
+    <label class="field"><span>What should the agent do?</span>
+      <textarea name="prompt" rows="4" required placeholder="Check my unread email and GitHub notifications and give me a short summary of what needs me today."></textarea></label>
+    <div class="field-row">
+      <label class="field"><span>Repeat</span><select name="stype">
+        <option value="daily">Every day</option><option value="weekdays">Weekdays</option>
+        <option value="weekly">Every week</option><option value="interval">Every few hours</option></select></label>
+      <label class="field" data-when="time"><span>At</span><input type="time" name="time" value="08:00" /></label>
+      <label class="field" data-when="day"><span>On</span><select name="day">
+        <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option>
+        <option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select></label>
+      <label class="field" data-when="hours"><span>Every</span><select name="hours">
+        <option value="1">1 hour</option><option value="2">2 hours</option><option value="3">3 hours</option><option value="4">4 hours</option>
+        <option value="6">6 hours</option><option value="8">8 hours</option><option value="12">12 hours</option><option value="24">24 hours</option></select></label>
+    </div>
+    <div class="field-row">
+      <label class="field"><span>Agent</span><select name="agent"></select></label>
+      <label class="field"><span>Model</span><select name="model"></select></label>
+      <label class="field span-2"><span>Thinking</span><select name="effort"></select></label>
+    </div>
+    <label class="field"><span>Project</span><select name="cwd"></select></label>
+    <label class="toggle-row"><span>Computer use<small>See and control the Mac's screen</small></span><input type="checkbox" class="switch" name="computerUse" /></label>
+    <label class="toggle-row"><span>Auto-approve<small>Asks only when something looks risky</small></span><input type="checkbox" class="switch" name="auto" /></label>
+    <label class="toggle-row"><span>On<small id="autoNext"></small></span><input type="checkbox" class="switch" name="enabled" checked /></label>
+    <div class="form-error" id="autoError"></div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost danger" id="autoDelete">Delete</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-ghost" id="autoRun">Run now</button>
+      <button type="submit" class="btn btn-primary" id="autoSave">Save</button>
+    </div>
+  </form>
+</div>
+
+<script src="/assets/logos.js"></script>
+<script src="/assets/app.js"></script>
+</body>
+</html>

@@ -4,3 +4,7 @@ Copyright 2026 John Zakkam
 This product includes software developed by John Zakkam and the omnibots contributors.
 Agent logos in web/assets/logos.js are trademarks of their respective owners and are
 used only to identify the agents; SVG path data from Simple Icons (CC0).
+
+This product bundles three.js r160 (web/assets/vendor/three.module.min.js), used to render
+the 3D Omni figure. Copyright © 2010-2023 three.js authors. Licensed under the MIT License;
+see web/assets/vendor/three.LICENSE.

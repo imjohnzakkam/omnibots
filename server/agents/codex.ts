@@ -48,7 +48,7 @@ class AppServer {
     proc.on('exit', (code, signal) => {
       const intentional = this.killing;
       this.killing = false;
-      const reason = intentional ? 'Codex was shut down to stop it' : `Codex app-server exited (${signal ?? code})`;
+      const reason = intentional ? 'Codex was shut down to stop it' : `Codex stopped unexpectedly (app-server exited: ${signal ?? code})`;
       this.proc = null;
       this.ready = null;
       for (const p of this.pending.values()) p.reject(new Error(reason));
@@ -214,7 +214,7 @@ export class CodexAdapter implements AgentAdapter {
           await server.request('thread/resume', { threadId: opts.resumeId, ...common, excludeTurns: true });
           threadId = opts.resumeId;
         } catch {
-          sink.event({ type: 'notice', message: 'Could not continue the previous Codex thread; started a new one.' });
+          sink.event({ type: 'notice', message: 'Couldn’t resume the earlier Codex session, so Codex started a new one without the earlier context.' });
         }
       }
       if (!threadId) {

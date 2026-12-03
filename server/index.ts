@@ -32,6 +32,7 @@ import {
   listAutomations, getAutomation, createAutomation, updateAutomation, deleteAutomation, runAutomation,
   validSchedule, describeSchedule, startScheduler, automationEvents, type AutomationInput,
 } from './automations.ts';
+import { registerMachineRoutes, machineEvents, getMachine, LOCAL_MACHINE_ID } from './machines.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -205,6 +206,10 @@ app.delete<{ Params: { id: string } }>('/api/sessions/:id', { preHandler: requir
   return { ok: true };
 });
 
+// ---------- Machines API (identity: name, glyph, colour) ----------
+
+registerMachineRoutes(app, { requireSession, sameOrigin, hostName: () => host.name });
+
 // ---------- Agents & conversations API ----------
 
 const AGENT_IDS = new Set<AgentId>(['codex', 'claude']);
@@ -239,10 +244,10 @@ app.post<{ Body: Record<string, unknown> }>('/api/conversations', { preHandler: 
   const access = (str(b.access) ?? 'ask') as AccessLevel;
   const prompt = str(b.prompt, 100_000)?.trim();
   const attachments = resolveAttachments(b.attachments);
-  if (attachments === null) return reply.code(400).send({ error: 'Unknown attachment' });
+  if (attachments === null) return reply.code(400).send({ error: 'An attachment is no longer available. Remove it and attach it again.' });
   if (!AGENT_IDS.has(agent) || !ACCESS_LEVELS.has(access) || !prompt) return reply.code(400).send({ error: 'invalid_request' });
   const cwd = await resolveProject(str(b.cwd, 1000) ?? '');
-  if (!cwd) return reply.code(400).send({ error: 'That folder is not in the allowed projects list' });
+  if (!cwd) return reply.code(400).send({ error: 'That folder isn’t one of your projects.' });
 
   const computerUse = b.computerUse === true;
   const conv = createConversation({ agent, model: str(b.model), effort: str(b.effort, 20), cwd, access, prompt, computerUse });
@@ -263,7 +268,7 @@ app.post<{ Params: { id: string }; Body: Record<string, unknown> }>(
     if (!sameOrigin(req, true)) return reply.code(403).send({ error: 'bad_origin' });
     const prompt = str(req.body?.prompt, 100_000)?.trim();
     const attachments = resolveAttachments(req.body?.attachments);
-    if (attachments === null) return reply.code(400).send({ error: 'Unknown attachment' });
+    if (attachments === null) return reply.code(400).send({ error: 'An attachment is no longer available. Remove it and attach it again.' });
     if (!prompt) return reply.code(400).send({ error: 'invalid_request' });
     try {
       const cu = req.body?.computerUse;
@@ -290,7 +295,7 @@ app.post<{ Params: { id: string } }>('/api/conversations/:id/cancel', { preHandl
 app.delete<{ Params: { id: string } }>('/api/conversations/:id', { preHandler: requireSession }, async (req, reply) => {
   if (!sameOrigin(req, true)) return reply.code(403).send({ error: 'bad_origin' });
   if (!getConversation(req.params.id)) return reply.code(404).send({ error: 'not_found' });
-  return deleteConversation(req.params.id) ? { ok: true } : reply.code(409).send({ error: 'Stop it before deleting' });
+  return deleteConversation(req.params.id) ? { ok: true } : reply.code(409).send({ error: 'This chat is running. Stop it before deleting it.' });
 });
 
 app.post<{ Params: { id: string }; Body: Record<string, unknown> }>('/api/approvals/:id', { preHandler: requireSession }, async (req, reply) => {
@@ -302,7 +307,7 @@ app.post<{ Params: { id: string }; Body: Record<string, unknown> }>('/api/approv
     : d === 'answer' && optionId != null ? { decision: 'answer', optionId }
     : null;
   if (!decision) return reply.code(400).send({ error: 'invalid_request' });
-  return answerApproval(req.params.id, decision) ? { ok: true } : reply.code(404).send({ error: 'Already answered or expired' });
+  return answerApproval(req.params.id, decision) ? { ok: true } : reply.code(404).send({ error: 'This was already answered, or it expired.' });
 });
 
 // ---------- Computer use ----------
@@ -374,7 +379,7 @@ app.get<{ Querystring: { q?: string } }>('/api/search/files', { preHandler: requ
 
 app.get<{ Querystring: { path?: string } }>('/api/files/download', { preHandler: requireSession }, async (req, reply) => {
   const f = await downloadablePath(String(req.query.path ?? ''));
-  if (!f) return reply.code(404).send({ error: 'Not available for download' });
+  if (!f) return reply.code(404).send({ error: 'That file isn’t available to download.' });
   logEvent('security', `File downloaded: ~/${relative(homedir(), f.path)} (${req.auth!.device})`);
   reply.header('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(basename(f.path))}`);
   reply.header('Content-Length', String(f.size));
@@ -401,7 +406,7 @@ app.post<{ Body: { endpoint?: unknown } }>('/api/push/unsubscribe', { preHandler
 
 app.post('/api/push/test', { preHandler: requireSession }, async (req, reply) => {
   if (!sameOrigin(req, true)) return reply.code(403).send({ error: 'bad_origin' });
-  const sent = await notifySession(req.auth!.id, { title: 'omnibots', body: `Notifications work on ${req.auth!.device}.`, url: '/', tag: 'test' });
+  const sent = await notifySession(req.auth!.id, { title: 'Omni', body: `Notifications work on ${req.auth!.device}. You’ll hear from me when an agent needs your OK or finishes.`, url: '/', tag: 'test' });
   return { sent };
 });
 
@@ -414,11 +419,11 @@ async function automationInput(b: Record<string, unknown>): Promise<AutomationIn
   const prompt = str(b.prompt, 20_000)?.trim();
   const agent = str(b.agent) as AgentId;
   const access = (str(b.access) ?? 'ask') as AccessLevel;
-  if (!name) return 'Give it a name';
-  if (!prompt) return 'Say what the agent should do';
-  if (!AGENT_IDS.has(agent) || !ACCESS_LEVELS.has(access)) return 'Invalid agent or permissions';
+  if (!name) return 'Give the automation a name.';
+  if (!prompt) return 'Say what the agent should do.';
+  if (!AGENT_IDS.has(agent) || !ACCESS_LEVELS.has(access)) return 'Choose an available agent.';
   const cwd = await resolveProject(str(b.cwd, 1000) ?? '');
-  if (!cwd) return 'That folder is not in the allowed projects list';
+  if (!cwd) return 'That folder isn’t one of your projects.';
   let schedule;
   try { schedule = validSchedule(b.schedule); } catch (err) { return (err as Error).message; }
   return { name, prompt, agent, model: str(b.model) ?? null, effort: str(b.effort, 20) ?? null, cwd, access, computerUse: b.computerUse === true, schedule, enabled: b.enabled !== false };
@@ -466,7 +471,15 @@ app.post('/api/agents/stop-all', { preHandler: requireSession }, async (req, rep
 const socketsBySession = new Map<string, Set<WebSocket>>();
 const visibleSockets = new WeakSet<WebSocket>();
 setWatchingCheck((sid) => [...(socketsBySession.get(sid) ?? [])].some((ws) => visibleSockets.has(ws)));
-bus.on('notify', (n: Notice) => void notify(n));
+// Run notifications name the agent and the machine: "Claude Code on The Pro needs your OK".
+bus.on('notify', (n: Notice & { agent?: string; action?: string }) => void (async () => {
+  const { agent, action, ...notice } = n;
+  if (agent && action) {
+    const machine = await getMachine(LOCAL_MACHINE_ID, host.name).catch(() => null);
+    notice.title = `${agent} on ${machine?.name ?? host.name} ${action}`;
+  }
+  await notify(notice);
+})());
 automationEvents.on('changed', () => {
   const data = listAutomations().map(publicAutomation);
   for (const set of socketsBySession.values()) for (const ws of set) send(ws, { type: 'automations', data });
@@ -510,7 +523,9 @@ app.get(
     const onItem = (x: unknown) => send(ws, { type: 'item', data: x });
     const onDelta = (x: unknown) => send(ws, { type: 'delta', data: x });
     const onShot = (x: unknown) => send(ws, { type: 'shot', data: x });
+    const onMachines = (list: unknown) => send(ws, { type: 'machines', data: list });
     monitor.on('metrics', onMetrics);
+    machineEvents.on('machines', onMachines);
     events.on('event', onEvent);
     bus.on('conversation', onConv);
     bus.on('item', onItem);
@@ -549,6 +564,7 @@ app.get(
       bus.off('item', onItem);
       bus.off('delta', onDelta);
       bus.off('shot', onShot);
+      machineEvents.off('machines', onMachines);
       unwatch();
       set.delete(ws);
       if (set.size === 0) socketsBySession.delete(session.id);

@@ -35,7 +35,7 @@ case "${1:-status}" in
     launchctl kickstart -k "$DOMAIN/$LABEL" && echo "omnibots restarted"
     ;;
   stop)
-    launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null && echo "omnibots stopped" || echo "omnibots was not running"
+    launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null && echo "omnibots stopped. Start it again with: omnibots start" || echo "omnibots wasn't running"
     ;;
   logs)
     exec tail -n 50 -f "$HOME/.omnibots/logs/server.log"
@@ -44,7 +44,7 @@ case "${1:-status}" in
     if curl -fsS -m 2 "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; then
       echo "omnibots is running on 127.0.0.1:$PORT"
     else
-      echo "omnibots is NOT responding on 127.0.0.1:$PORT"
+      echo "omnibots isn't responding on 127.0.0.1:$PORT. Start it with: omnibots start"
     fi
     TS=/Applications/Tailscale.app/Contents/MacOS/Tailscale
     [[ -x $TS ]] || TS="$(command -v tailscale || true)"

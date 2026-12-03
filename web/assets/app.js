@@ -38,7 +38,21 @@
   const AGENT_INITIAL = { codex: 'C', claude: 'A', hermes: 'H', ollama: 'O' };
   /** The agent's brand mark (OpenAI for Codex, Anthropic for Claude Code), or its initial as a fallback. */
   const agentMark = (id) => window.OMNIBOTS_LOGOS?.[id] ?? esc(AGENT_INITIAL[id] ?? '?');
+  /** Omni's flat glyph in a state (idle, working, needs, done, problem, stopped); empty if omni.js is missing. */
+  const Omni = window.Omni;
+  const omniSvg = (state, opts) => (Omni ? Omni.svg(state, opts) : '');
+  /** Machine identity (machines.js). The hub Mac is Machines.host() once loaded. */
+  const M = window.Machines;
 
+  /** Short error codes from the API, in words. Anything else is already a sentence. */
+  const ERROR_TEXT = {
+    unauthorized: 'You’ve been signed out. Sign in again.',
+    bad_origin: 'Blocked: this request didn’t come from the omnibots page.',
+    not_found: 'That no longer exists. It may have been deleted on another device.',
+    invalid_request: 'omnibots didn’t understand that request. Reload the page and try again.',
+    invalid_subscription: 'This browser sent a notification setup omnibots can’t use.',
+    bad_name: 'That screenshot name isn’t valid.',
+  };
   async function api(method, url, body) {
     const res = await fetch(url, {
       method,
@@ -47,7 +61,7 @@
     });
     const data = await res.json().catch(() => ({}));
     if (res.status === 401) location.href = '/login';
-    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    if (!res.ok) throw new Error(ERROR_TEXT[data.error] ?? data.error ?? `The server returned an error (HTTP ${res.status}).`);
     return data;
   }
 
@@ -94,6 +108,7 @@
     computer: '<svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
     warn: '<svg class="icon" viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/></svg>',
     x: '<svg class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    tick: '<svg class="icon" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>',
   };
   const toolIcon = (t) => I[t] ?? (t === 'mcp' || t === 'agent' || t === 'plan' ? I.tool : I.tool);
 
@@ -118,7 +133,7 @@
      anything that scrolls sideways are left alone. */
   (() => {
     const sidebar = $('.sidebar'), scrim = $('#scrim');
-    const IGNORE = 'input, textarea, select, button.ep-model-row, .ep-slider, .popover, .modal-scrim, .attach-row, pre, code, .terminal, .c-pills';
+    const IGNORE = 'input, textarea, select, button.ep-model-row, .ep-slider, .popover, .modal-scrim, .attach-row, pre, code, .terminal, .c-pills, .omni-stage';
     let g = null; // gesture state
 
     const scrollsSideways = (el) => {
@@ -243,6 +258,32 @@
     partial: new Map(),    // current conversation: itemId -> streamed text
   };
 
+  /* ---------- Omni in the wordmark: reflects every run at a glance ---------- */
+  const agentsText = (n) => `${n} agent${n === 1 ? '' : 's'}`;
+  /** Omni's one-line status for the wordmark tooltip, e.g. "Omni: 2 agents waiting on you". */
+  function globalLabel() {
+    const waiting = S.running.filter((r) => r.waiting).length;
+    if (waiting) return `Omni: ${agentsText(waiting)} waiting on you`;
+    if (S.running.length) return `Omni: ${agentsText(S.running.length)} working`;
+    return 'Omni: nothing running';
+  }
+  let globalState = null;
+  function renderGlobalState() {
+    const next = S.running.some((r) => r.waiting) ? 'needs' : S.running.length ? 'working' : 'idle';
+    const label = globalLabel();
+    const changed = next !== globalState;
+    globalState = next;
+    for (const el of $$('[data-omni-live]')) {
+      if (changed) {
+        if (!el.firstElementChild) el.innerHTML = omniSvg(next);
+        else Omni?.setState(el.firstElementChild, next);
+        el.dataset.state = next;
+      }
+      el.title = label;
+    }
+  }
+  renderGlobalState();
+
   /* ---------- Composer: agent, model, thinking, project, tools ---------- */
   // What the next message will use. New chats start from each agent's defaults
   // (Codex: GPT-6.2-Sol, high; Claude: Opus 5.5, medium); inside a chat it mirrors the chat,
@@ -292,14 +333,14 @@
 
     // Effort pill
     $('#pillModel').textContent = model ? shortModel(model.label) : '';
-    $('#pillEffort').textContent = sel.effort ? EFFORT_LABEL[sel.effort] ?? sel.effort : 'Effort';
+    $('#pillEffort').textContent = sel.effort ? EFFORT_LABEL[sel.effort] ?? sel.effort : 'Thinking';
 
     // Effort popover header
     $('#agentIco').innerHTML = agentMark(sel.agent);
     $('#agentIco').title = AGENT_NAME[sel.agent] ?? '';
-    $('#thinkVal').textContent = sel.effort ? EFFORT_LABEL[sel.effort] ?? sel.effort : 'No thinking levels';
+    $('#thinkVal').textContent = sel.effort ? EFFORT_LABEL[sel.effort] ?? sel.effort : 'Not adjustable';
     $('#modelLabel').textContent = model ? model.label : 'Choose a model';
-    $('#modelNote').textContent = conv ? 'Changes apply from your next message in this chat.' : '';
+    $('#modelNote').textContent = conv ? 'Applies from your next message in this chat.' : '';
 
     // Slider
     $('#thinkBox').hidden = !efforts.length;
@@ -320,7 +361,7 @@
     // Model page: agents + models
     $('#agentSeg').innerHTML = S.agents.map((a) => `
       <button class="${a.id === sel.agent ? 'on' : ''}" data-agent="${esc(a.id)}" ${!a.available || (conv && a.id !== conv.agent) ? 'disabled' : ''}
-        title="${esc(a.available ? a.name : a.unavailableReason ?? 'Unavailable')}"><span class="pick-ico">${agentMark(a.id)}</span>${esc(a.name)}</button>`).join('');
+        title="${esc(a.available ? a.name : a.unavailableReason ?? 'Not available')}"><span class="pick-ico">${agentMark(a.id)}</span>${esc(a.name)}</button>`).join('');
     $$('#agentSeg button').forEach((b) => (b.onclick = () => {
       sel.agent = b.dataset.agent;
       store.set('omnibots-agent', sel.agent);
@@ -348,10 +389,10 @@
     projSel.value = sel.project;
     projSel.disabled = !!conv;
     const projName = projects.find((p) => p.path === sel.project)?.name;
-    $('#projNote').textContent = conv ? 'Fixed for this chat' : 'The agent works here';
+    $('#projNote').textContent = conv ? 'Fixed for this chat' : `${AGENT_NAME[sel.agent] ?? 'The agent'} works here`;
     $('#cuSwitch').checked = sel.computer;
     $('#autoSwitch').checked = sel.access === 'auto';
-    $('#autoNote').textContent = 'Asks only when something looks risky';
+    $('#autoNote').textContent = 'Asks you only about risky actions';
 
     // Small pills in the composer row: the project, and anything switched on
     const I_FOLDER = '<svg class="icon" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></svg>';
@@ -360,7 +401,7 @@
     const pills = [];
     if (projName) pills.push(`<button class="c-pill small" data-open="plus" title="Project: ${esc(projName)}">${I_FOLDER}<span>${esc(projName)}</span></button>`);
     if (sel.computer) pills.push(`<span class="c-pill small on" title="Computer use is on">${I_SCREEN}<span>Screen</span><button class="x" data-off="computer" aria-label="Turn off computer use">×</button></span>`);
-    if (sel.access === 'auto') pills.push(`<span class="c-pill small" title="Safe actions run without asking; risky ones still ask">${I_LOCK}<span>Auto</span><button class="x" data-off="auto" aria-label="Turn off auto-approve">×</button></span>`);
+    if (sel.access === 'auto') pills.push(`<span class="c-pill small" title="Auto-approve is on: safe actions run without asking, risky ones still ask">${I_LOCK}<span>Auto</span><button class="x" data-off="auto" aria-label="Turn off auto-approve">×</button></span>`);
     $('#pills').innerHTML = pills.join('');
     $$('#pills [data-open="plus"]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); togglePop('plus', true); }));
     $$('#pills [data-off]').forEach((b) => (b.onclick = (e) => {
@@ -412,12 +453,13 @@
   // In an open chat, say when the next message will use different settings.
   function noteChatChange() {
     const conv = currentConv();
-    if (!conv || runningOf(conv.id)) return;
+    if (!conv) { input.placeholder = `Give ${AGENT_NAME[sel.agent] ?? 'the agent'} a task…`; return; }
+    if (runningOf(conv.id)) return;
     const changed = sel.model !== (conv.model ?? '') || (sel.effort || null) !== (conv.effort ?? null) || sel.computer !== !!conv.computer_use;
     const model = modelsOf(agentById(sel.agent), sel.model).find((m) => m.id === sel.model);
     input.placeholder = changed
       ? `Next message: ${model?.label ?? sel.model} · ${EFFORT_LABEL[sel.effort] ?? sel.effort} thinking${sel.computer ? ' · computer use' : ''}`
-      : 'Reply or give a follow-up task…';
+      : `Reply to ${AGENT_NAME[conv.agent] ?? 'the agent'}…`;
   }
 
   /* ---------- Conversation list ---------- */
@@ -433,9 +475,9 @@
     $('#convList').innerHTML = list.length
       ? list.map((c) => {
           const run = runningOf(c.id);
-          const right = run?.waiting ? '<span class="c-wait">APPROVE</span>'
-            : run ? '<i class="dot on"></i>'
-            : c.status === 'error' ? '<span class="c-wait">!</span>'
+          const right = run?.waiting ? `<span class="c-wait" title="${esc(AGENT_NAME[c.agent] ?? 'The agent')} needs your OK">${omniSvg('needs')}<span>Needs you</span></span>`
+            : run ? `<span class="c-run">${omniSvg('working', { title: 'Working' })}</span>`
+            : c.status === 'error' ? `<span class="c-err">${omniSvg('problem', { title: 'The last run ended with an error' })}</span>`
             : `<span class="c-time">${fmtAgo(c.updated_at)}</span>`;
           const del = run ? '' : `<span class="c-del" role="button" tabindex="0" data-del="${esc(c.id)}" title="Delete chat" aria-label="Delete chat"><svg class="icon" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></span>`;
           return `<button class="conv${c.id === S.current ? ' active' : ''}" data-id="${esc(c.id)}"><span class="c-ico">${agentMark(c.agent)}</span><span class="c-title">${esc(c.title)}</span>${right}${del}</button>`;
@@ -453,6 +495,7 @@
     const waiting = S.running.reduce((n, r) => n + (r.waiting || 0), 0);
     $('#drawerBadge').hidden = !waiting;
     $('#tabBadge').hidden = !waiting;
+    renderGlobalState();
   }
 
   function renderRunning() {
@@ -462,9 +505,11 @@
     el.innerHTML = S.running.length
       ? S.running.map((r) => `
         <div class="row link" data-id="${esc(r.conversationId)}">
-          <div class="avatar">${agentMark(r.agent)}</div>
-          <div class="r-main"><div class="r-title">${esc(r.title)}</div><div class="r-sub">${esc(AGENT_NAME[r.agent] ?? r.agent)}${r.model ? ' · ' + esc(r.model) : ''} · ${r.waiting ? '<b style="color:var(--warn)">needs approval</b>' : 'working ' + fmtDur(Date.now() - r.startedAt)}</div></div>
-          <button class="r-stop" data-stop="${esc(r.conversationId)}">Stop</button>
+          <span class="r-state${r.waiting ? ' needs' : ''}">${omniSvg(r.waiting ? 'needs' : 'working')}</span>
+          <div class="r-main"><div class="r-top"><div class="r-title">${esc(r.title)}</div>
+            <button class="r-stop" data-stop="${esc(r.conversationId)}" aria-label="Stop ${esc(AGENT_NAME[r.agent] ?? 'agent')}: ${esc(r.title)}">Stop</button></div>
+            <div class="r-sub">${M ? M.agentChip(r.agent, hostMachine(), { compact: true }) : esc(AGENT_NAME[r.agent] ?? r.agent)}</div>
+            <div class="r-sub">${r.waiting ? '<span class="r-wait">Needs you</span>' : `<span class="r-since" data-since="${Number(r.startedAt)}">Working ${fmtDur(Date.now() - r.startedAt)}</span>`}${r.model ? `<span aria-hidden="true">·</span><span class="r-model">${esc(r.model)}</span>` : ''}</div></div>
         </div>`).join('')
       : '<div class="empty">No agents running</div>';
     $$('.row.link', el).forEach((row) => (row.onclick = (e) => {
@@ -474,24 +519,26 @@
     }));
     $$('[data-stop]', el).forEach((b) => (b.onclick = () => { b.disabled = true; stopOne(b.dataset.stop).finally(() => (b.disabled = false)); }));
   }
-  setInterval(() => S.running.length && renderRunning(), 5000);
+  // Tick the "Working 2m 10s" labels without re-rendering rows (keeps Omni's animation steady).
+  setInterval(() => $$('#running [data-since]').forEach((el) => (el.textContent = 'Working ' + fmtDur(Date.now() - Number(el.dataset.since)))), 5000);
 
   /** Stops one chat's run and tells the user if the agent didn't actually stop. */
   async function stopOne(id) {
     try {
       const r = await api('POST', `/api/conversations/${id}/cancel`);
-      if (r.outcome === 'refused') alert(`The agent did not accept the stop request${r.error ? ` (${r.error})` : ''}. It is still running. Use Stop all agents to force it.`);
+      const who = AGENT_NAME[S.convs.get(id)?.agent] ?? 'The agent';
+      if (r.outcome === 'refused') alert(`${who} didn’t accept the stop request${r.error ? ` (${r.error})` : ''} and is still running. Use “Stop all agents” to force it.`);
     } catch (e) {
       alert(e.message);
     }
   }
 
   $('#kill').onclick = async () => {
-    if (!confirm('Stop every running agent now?')) return;
+    if (!confirm(`Stop ${S.running.length === 1 ? 'the running agent' : `all ${agentsText(S.running.length)}`} on ${hostName}?`)) return;
     try {
       const r = await api('POST', '/api/agents/stop-all');
-      if (r.stillRunning) alert(`${r.stillRunning} agent run(s) are STILL RUNNING after the stop request. Check the Activity log.`);
-      else if (r.finished && !r.stopped) alert('Nothing to stop: the runs had already finished.');
+      if (r.stillRunning) alert(`${agentsText(r.stillRunning)} still running after the stop request. The activity log has the details.`);
+      else if (r.finished && !r.stopped) alert('Nothing to stop. Those agents had already finished.');
     } catch (e) {
       alert(e.message);
     }
@@ -502,20 +549,34 @@
   const nearBottom = () => messages.scrollHeight - messages.scrollTop - messages.clientHeight < 120;
   const scrollDown = (force) => { if (force || nearBottom()) messages.scrollTop = messages.scrollHeight; };
 
+  // The 3D figure on the empty chat. three.js loads on first use; the figure is destroyed as soon
+  // as a conversation opens (or the empty chat is drawn again).
+  let welcomeFig = null;
+  function dropWelcomeFigure() {
+    thread.classList.remove('is-welcome');
+    if (!welcomeFig) return;
+    welcomeFig.then((c) => c?.destroy());
+    welcomeFig = null;
+  }
+
   function renderWelcome() {
+    dropWelcomeFigure();
     const ideas = [
       ['Explain this project', "Look at this project and summarise what it does, how it's structured, and anything that looks broken."],
       ['Run the tests', "Run the project's tests. If anything fails, find the cause and propose a fix, but ask before changing files."],
       ['Where was I?', "Check git status and recent commits, then tell me what I was last working on and what's unfinished."],
       ['Free up space', "List the 10 largest folders in my home directory and suggest what's safe to clean up. Don't delete anything."],
     ];
+    thread.classList.add('is-welcome');
     thread.innerHTML = `
       <div class="welcome">
-        <h2>What should your Mac do?</h2>
-        <p>Runs on <b data-host-name>${esc(hostName)}</b> and keeps going when you close this page.</p>
+        <div class="omni-stage" role="img" aria-label="Omni, ready"></div>
+        <h2>What should your machines do?</h2>
+        <p>Agents run on <b data-host-name>${esc(hostName)}</b> and keep working after you close this page.</p>
         <div class="suggestions">${ideas.map(([label, prompt]) => `<button class="suggestion" data-s="${esc(prompt)}">${esc(label)}</button>`).join('')}</div>
       </div>`;
     $$('.suggestion', thread).forEach((b) => (b.onclick = () => { input.value = b.dataset.s; input.dispatchEvent(new Event('input')); input.focus(); }));
+    if (Omni) welcomeFig = Omni.mount3d($('.omni-stage', thread), { state: 'idle', interactive: true });
   }
 
   function itemEl(id) {
@@ -575,9 +636,10 @@
       el ??= document.createElement('div');
       const pending = d.status === 'pending';
       el.className = 'approval ' + (pending ? 'pending' : 'done');
+      const who = AGENT_NAME[conv?.agent] ?? 'The agent';
       const resolvedText = {
-        allowed: d.decision === 'allow_session' ? 'Allowed for this session' : 'Allowed',
-        answered: 'Answered', denied: 'Denied', expired: 'Expired (no answer in 30 min)', cancelled: 'Cancelled',
+        allowed: d.decision === 'allow_session' ? 'Allowed for this chat' : 'Allowed',
+        answered: 'Answered', denied: 'Denied', expired: 'Expired after 30 min without an answer', cancelled: 'Cancelled',
       }[d.status] ?? d.status;
       let actions = '';
       if (pending && d.kind === 'question' && d.options?.length) {
@@ -585,12 +647,13 @@
           '<button class="btn btn-ghost" data-decision="deny">Skip</button>';
       } else if (pending) {
         actions = '<button class="btn btn-primary" data-decision="allow">Allow</button>' +
-          (d.allowSession ? '<button class="btn btn-ghost" data-decision="allow_session">Allow for session</button>' : '') +
+          (d.allowSession ? '<button class="btn btn-ghost" data-decision="allow_session" title="Allow this for the rest of this chat">Allow for chat</button>' : '') +
           '<button class="btn btn-ghost" data-decision="deny">Deny</button>';
       }
       const chosen = d.optionId != null ? d.options?.find((o) => o.id === d.optionId)?.label : null;
+      const headIcon = pending ? omniSvg('needs') : d.status === 'allowed' || d.status === 'answered' ? I.tick : I.x;
       el.innerHTML = `
-        <div class="approval-head">${I.warn}${pending ? (d.kind === 'question' ? 'Question for you' : 'Approval needed') : esc(resolvedText) + (chosen ? `: ${esc(chosen)}` : '')}</div>
+        <div class="approval-head">${headIcon}<span>${pending ? esc(d.kind === 'question' ? `${who} has a question` : `${who} needs your OK`) : esc(resolvedText) + (chosen ? `: ${esc(chosen)}` : '')}</span></div>
         <div class="approval-title">${esc(d.title)}</div>
         ${d.detail ? `<pre>${esc(d.detail)}</pre>` : ''}
         ${d.reason ? `<div class="reason">${esc(d.reason)}</div>` : ''}
@@ -610,8 +673,8 @@
       const failed = d.status === 'failed';
       el.className = 'turn-foot' + (failed ? ' failed' : '');
       el.innerHTML = failed
-        ? `${I.warn}<span>${esc(d.error || 'The agent stopped with an error')}</span>`
-        : `<span>${d.status === 'interrupted' ? 'Stopped' : 'Done'}</span>${d.durationMs ? `<span>· ${fmtDur(d.durationMs)}</span>` : ''}${d.costUsd ? `<span>· $${d.costUsd.toFixed(3)}</span>` : ''}`;
+        ? `${omniSvg('problem')}<span>${esc(d.error || `${AGENT_NAME[conv?.agent] ?? 'The agent'} stopped with an error.`)}</span>`
+        : `${omniSvg(d.status === 'interrupted' ? 'stopped' : 'done')}<span class="tf-label">${d.status === 'interrupted' ? 'Stopped' : 'Done'}</span>${d.durationMs ? `<span>· ${fmtDur(d.durationMs)}</span>` : ''}${d.costUsd ? `<span>· $${d.costUsd.toFixed(3)}</span>` : ''}`;
     } else {
       return;
     }
@@ -647,7 +710,9 @@
         w.className = 'working';
         thread.appendChild(w);
       }
-      w.innerHTML = `<span class="spinner"></span>${esc(AGENT_NAME[conv.agent])} is working…`;
+      const text = `${AGENT_NAME[conv.agent]} is working…`;
+      // Only redraw when the text changes, so Omni's loop isn't restarted on every streamed item.
+      if (w.dataset.text !== text) { w.innerHTML = `${omniSvg('working')}<span>${esc(text)}</span>`; w.dataset.text = text; }
     } else w?.remove();
   }
 
@@ -657,7 +722,7 @@
     document.body.classList.toggle('has-conv', !!conv);
     $('#send').hidden = busy;
     $('#stop').hidden = !busy;
-    input.placeholder = busy ? `${AGENT_NAME[conv.agent]} is working… you can stop it` : conv ? 'Reply or give a follow-up task…' : 'Give your agent a task…';
+    input.placeholder = busy ? `${AGENT_NAME[conv.agent]} is working…` : conv ? `Reply to ${AGENT_NAME[conv.agent] ?? 'the agent'}…` : `Give ${AGENT_NAME[sel.agent] ?? 'the agent'} a task…`;
     if (conv && !busy) noteChatChange();
     $('#send').disabled = busy || pendingFiles.some((a) => a.uploading) || (!input.value.trim() && !pendingFiles.some((a) => a.id));
   }
@@ -666,9 +731,12 @@
     const conv = S.current ? S.convs.get(S.current) : null;
     $('#chatTitle').textContent = conv ? conv.title : 'New chat';
     const proj = conv ? conv.cwd.split('/').pop() : '';
-    $('#chatMeta').textContent = conv ? `${AGENT_NAME[conv.agent]} · ${conv.model ?? 'default'}${conv.effort ? ' · ' + conv.effort : ''} · ${proj} · ${conv.access === 'auto' ? 'auto-approve' : 'asks first'}${conv.computer_use ? ' · computer use' : ''}` : '';
+    const metaText = conv ? `${conv.model ?? 'default model'}${conv.effort ? ' · ' + conv.effort : ''} · ${proj} · ${conv.access === 'auto' ? 'auto-approve' : 'asks first'}${conv.computer_use ? ' · computer use' : ''}` : '';
+    $('#chatMeta').innerHTML = conv
+      ? `${M ? M.agentChip(conv.agent, hostMachine()) : esc(AGENT_NAME[conv.agent])}<span class="meta-text">${esc(metaText)}</span>`
+      : '';
     $('#deleteChat').hidden = !conv || !!runningOf(conv.id);
-    $('#mTitle').innerHTML = conv ? esc(conv.title) : '<span class="wordmark">omnibots<span>.</span></span>';
+    $('#mTitle').innerHTML = conv ? esc(conv.title) : '<span class="wordmark">omnibots</span>';
     renderComposerState();
     renderWorking();
   }
@@ -677,6 +745,7 @@
     S.current = id;
     S.items.clear();
     S.partial.clear();
+    dropWelcomeFigure();
     thread.innerHTML = '';
     history[replace ? 'replaceState' : 'pushState'](null, '', id ? `#c=${id}` : '#');
     renderConvList();
@@ -704,7 +773,8 @@
   $('#mNewChat').onclick = () => { openConversation(null); tab = 'chat'; renderView(); input.focus(); };
 
   async function deleteChat(id) {
-    if (!id || !confirm('Delete this chat from omnibots? (The agent’s own history on the Mac is kept.)')) return;
+    const who = AGENT_NAME[S.convs.get(id)?.agent] ?? 'The agent';
+    if (!id || !confirm(`Delete this chat from omnibots? ${who}’s own session history on ${hostName} is kept.`)) return;
     await api('DELETE', `/api/conversations/${id}`).catch((e) => alert(e.message));
   }
   $('#deleteChat').onclick = () => deleteChat(S.current);
@@ -717,7 +787,7 @@
   const fileToBase64 = (f) => new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(String(r.result).split(',')[1] ?? '');
-    r.onerror = () => reject(new Error('Could not read the file'));
+    r.onerror = () => reject(new Error(`Couldn’t read ${f.name || 'that file'}.`));
     r.readAsDataURL(f);
   });
   function renderAttachRow() {
@@ -741,8 +811,8 @@
     renderAttachRow();
   }
   async function addFile(f) {
-    if (pendingFiles.length >= 10) return alert('At most 10 attachments per message.');
-    if (f.size > MAX_FILE) return alert(`${f.name} is larger than 20 MB.`);
+    if (pendingFiles.length >= 10) return alert('You can attach up to 10 files per message.');
+    if (f.size > MAX_FILE) return alert(`${f.name} is over the 20 MB limit.`);
     const a = { name: f.name || 'file', type: f.type || 'application/octet-stream', size: f.size, uploading: true,
       preview: /^image\/(png|jpe?g|gif|webp)$/.test(f.type) ? URL.createObjectURL(f) : null };
     pendingFiles.push(a);
@@ -788,7 +858,7 @@
     $('#send').disabled = true;
     try {
       if (!S.current) {
-        if (!sel.project) throw new Error('Choose a project first');
+        if (!sel.project) throw new Error('Choose a project first. Tap + to pick one.');
         const res = await api('POST', '/api/conversations', {
           agent: sel.agent, model: sel.model, effort: sel.effort || undefined,
           cwd: sel.project, access: sel.access, prompt, computerUse: sel.computer, attachments,
@@ -860,8 +930,8 @@
     $('#screenPerms').innerHTML = !st.available
       ? '<div class="perm"><span>Computer-use helper</span><span class="state off"><i></i>Not installed</span></div>'
       : row(!st.locked, 'Screen', 'Unlocked', 'Locked') + row(st.screenRecording, 'Screen Recording') + row(st.accessibility, 'Accessibility') +
-        (!granted ? '<div class="hint">Turn these on for omnibots in System Settings → Privacy &amp; Security on the Mac.</div>'
-          : st.locked ? '<div class="hint">The Mac is locked, so agents can\'t use the screen. Unlock it, for example with Screen Sharing from another Mac.</div>' : '');
+        (!granted ? `<div class="hint">Turn these on for omnibots on ${esc(hostName)}: System Settings → Privacy &amp; Security.</div>`
+          : st.locked ? `<div class="hint">${esc(hostName)} is locked, so agents can’t use the screen. Unlock it, for example with Screen Sharing from another Mac.</div>` : '');
   }
 
   /* =====================================================================
@@ -879,13 +949,90 @@
   }
 
   let hostName = 'your Mac';
+  let hostInfo = null; // { name, chip, memTotal, ... } from the server's hello
   function renderHost(h) {
-    hostName = h.name;
-    setText('[data-host-name]', h.name);
+    hostInfo = h;
     $('#chip').textContent = h.chip;
     $('#memTotal').textContent = Math.round(h.memTotal / GiB) + ' GB';
-    document.title = `omnibots · ${h.name}`;
+    renderMachine();
   }
+
+  /* ---------- Machine identity (name, glyph, colour) ---------- */
+  /** The hub Mac as a machine record; falls back to the host's own name until /api/machines loads. */
+  function hostMachine() {
+    return M?.host() ?? { id: 'local', name: hostInfo?.name ?? 'your Mac', glyph: 'laptop', color: null };
+  }
+  function renderMachine() {
+    const m = hostMachine();
+    hostName = m.name || hostInfo?.name || 'your Mac';
+    setText('[data-host-name]', hostName);
+    const g = $('#hostGlyph');
+    if (M) {
+      g.innerHTML = M.glyph(m.glyph);
+      if (m.color) g.dataset.mcolor = m.color; else g.removeAttribute('data-mcolor');
+    }
+    document.title = `omnibots · ${hostName}`;
+    if (S.current) renderHeader();
+    renderRunning();
+  }
+  function refreshMachines() {
+    if (!M) return Promise.resolve();
+    return M.load().then(renderMachine).catch(() => { /* keeps the host's own name */ });
+  }
+
+  // Editor sheet: the picker from machines.js saves each change itself.
+  const machineModal = $('#machineModal');
+  let machineReturn = null;
+  function openMachineEditor() {
+    if (!M) return;
+    const body = $('#machineBody');
+    const m = M.host();
+    body.innerHTML = '';
+    if (m) {
+      body.insertAdjacentHTML('beforeend', '<p class="machine-intro">How this machine appears in omnibots, on every device.</p>');
+      body.append(M.picker(m, renderMachine));
+    } else {
+      body.innerHTML = '<div class="empty">Couldn’t load this machine’s details. Try again in a moment.</div>';
+      refreshMachines();
+    }
+    machineReturn = document.activeElement;
+    machineModal.hidden = false;
+    document.body.classList.add('modal-open');
+    $('#hostBtn').setAttribute('aria-expanded', 'true');
+    // On phones, don't pop the keyboard straight away.
+    setTimeout(() => (mq.matches ? $('#machineClose') : $('input[name="name"]', body) ?? $('#machineClose'))?.focus(), 50);
+  }
+  function closeMachineEditor() {
+    if (machineModal.hidden) return;
+    document.activeElement?.blur?.(); // commits a typed name
+    machineModal.hidden = true;
+    document.body.classList.remove('modal-open');
+    $('#hostBtn').setAttribute('aria-expanded', 'false');
+    machineReturn?.focus?.();
+    machineReturn = null;
+  }
+  $('#hostBtn').setAttribute('aria-expanded', 'false');
+  $('#hostBtn').onclick = openMachineEditor;
+  $('#machineClose').onclick = closeMachineEditor;
+  machineModal.addEventListener('mousedown', (e) => { if (e.target === machineModal) closeMachineEditor(); });
+
+  /** Keeps Tab inside an open sheet. */
+  function trapFocus(e, container) {
+    if (e.key !== 'Tab') return;
+    const f = $$('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])', container)
+      .filter((el) => !el.disabled && !el.hidden && el.offsetParent !== null);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+  document.addEventListener('keydown', (e) => {
+    if (!machineModal.hidden) {
+      if (e.key === 'Escape') { e.preventDefault(); closeMachineEditor(); } else trapFocus(e, machineModal);
+    } else if (!$('#autoModal').hidden) {
+      if (e.key === 'Escape') { e.preventDefault(); closeAutoEditor(); } else trapFocus(e, $('#autoModal'));
+    }
+  });
 
   function renderMetrics(m) {
     if (!m) return;
@@ -949,12 +1096,12 @@
 
   function renderSessions(list) {
     const el = $('#devices');
-    if (!list.length) return (el.innerHTML = '<div class="empty">No devices</div>');
+    if (!list.length) return (el.innerHTML = '<div class="empty">No signed-in devices</div>');
     el.innerHTML = list.map((s) => `
       <div class="device">
         <svg class="icon" viewBox="0 0 24 24" style="color:var(--muted)">${/iPhone|Android/.test(s.device) ? '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>' : '<rect x="4" y="5" width="16" height="11" rx="1.6"/><path d="M2 19h20"/>'}</svg>
         <div class="d-main"><div class="d-name">${esc(s.device)}</div><div class="d-sub">${s.current ? 'This device' : fmtAgo(s.lastSeen) === 'now' ? 'active now' : fmtAgo(s.lastSeen) + ' ago'}</div></div>
-        ${s.current ? '<span class="tag">You</span>' : `<button class="d-revoke" data-id="${esc(s.id)}">Sign out</button>`}
+        ${s.current ? '<span class="tag">You</span>' : `<button class="d-revoke" data-id="${esc(s.id)}" aria-label="Sign out ${esc(s.device)}">Sign out</button>`}
       </div>`).join('');
     $$('.d-revoke', el).forEach((b) => (b.onclick = async () => {
       b.disabled = true; b.textContent = '…';
@@ -995,7 +1142,7 @@
         <button class="auto${a.enabled ? '' : ' off'}" data-id="${esc(a.id)}">
           <span class="auto-main"><span class="auto-name">${esc(a.name)}</span>
             <span class="auto-sub">${esc(a.enabled ? `${a.scheduleText} · next ${fmtWhen(a.next_run_at)}` : 'Off')}</span></span>
-          ${a.last_status === 'failed' || a.last_status === 'failed to start' ? '<span class="c-wait">!</span>' : ''}
+          ${a.last_status === 'failed' || a.last_status === 'failed to start' ? `<span class="c-err">${omniSvg('problem', { title: 'The last run ended with an error' })}</span>` : ''}
         </button>`).join('')
       : '<div class="empty">No automations yet</div>';
     if (S.automations.length > SIDEBAR_LIMIT) el.insertAdjacentHTML('beforeend', `<button class="show-all">All automations (${S.automations.length})</button>`);
@@ -1091,7 +1238,7 @@
     } catch (err) { $('#autoError').textContent = err.message; }
   };
   $('#autoDelete').onclick = async () => {
-    if (!editingAuto || !confirm(`Delete “${editingAuto.name}”? Its past chats stay.`)) return;
+    if (!editingAuto || !confirm(`Delete the automation “${editingAuto.name}”? Chats from its earlier runs are kept.`)) return;
     try { await api('DELETE', `/api/automations/${editingAuto.id}`); closeAutoEditor(); } catch (err) { $('#autoError').textContent = err.message; }
   };
 
@@ -1132,7 +1279,7 @@
     const list = [
       { title: 'New chat', run: () => { openConversation(null); tab = 'chat'; renderView(); setTimeout(() => input.focus(), 60); } },
       { title: 'New automation', run: () => openAutoEditor(null) },
-      { title: 'Switch light / dark', run: () => window.omnibotsTheme.toggle() },
+      { title: 'Switch light or dark mode', run: () => window.omnibotsTheme.toggle() },
     ];
     if (S.running.length) list.push({ title: 'Stop all agents', run: () => $('#kill').click() });
     return list.map((a) => ({ ...a, icon: I_ACT, group: 'Actions' }));
@@ -1156,7 +1303,7 @@
         ${it.meta ? `<span class="pal-meta">${esc(it.meta)}</span>` : ''}
         ${it.download ? `<a class="pal-dl" href="${it.download}" download title="Download" aria-label="Download">${I_DOWN}</a>` : ''}
       </div>`;
-    }).join('') : `<div class="pal-empty">${q ? 'Nothing found' : ''}</div>`;
+    }).join('') : `<div class="pal-empty">${q ? `No results for “${esc(q)}”` : ''}</div>`;
     $$('.pal-item', palResults).forEach((el) => {
       el.onmousemove = () => { if (palActive !== Number(el.dataset.i)) { palActive = Number(el.dataset.i); markActive(); } };
       el.onclick = (e) => { if (e.target.closest('.pal-dl')) return; runItem(Number(el.dataset.i)); };
@@ -1286,13 +1433,13 @@
     if (!supported) {
       pushSwitch.disabled = true;
       return showPushHint(isIOS && !standalone
-        ? 'On iPhone: Share → Add to Home Screen, then open omnibots from the Home Screen to turn on notifications.'
+        ? 'On iPhone, notifications need the app: Share → Add to Home Screen, then open omnibots from there.'
         : 'This browser can’t show notifications.');
     }
     try {
       const [sub, status] = await Promise.all([swReg.pushManager.getSubscription(), api('GET', '/api/push')]);
       pushSwitch.checked = !!sub && status.enabled;
-      if (Notification.permission === 'denied') showPushHint('Notifications are blocked for omnibots in this browser’s settings.');
+      if (Notification.permission === 'denied') showPushHint('Notifications are blocked for omnibots. Allow them in this browser’s settings.');
     } catch { /* stays off */ }
   }
   pushSwitch.onchange = async () => {
@@ -1301,13 +1448,13 @@
     try {
       if (pushSwitch.checked) {
         const perm = await Notification.requestPermission();
-        if (perm !== 'granted') throw new Error('Notifications weren’t allowed.');
+        if (perm !== 'granted') throw new Error('Notifications weren’t allowed, so they stay off.');
         const { publicKey } = await api('GET', '/api/push');
         const sub = (await swReg.pushManager.getSubscription())
           ?? (await swReg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(publicKey) }));
         await api('POST', '/api/push/subscribe', { subscription: sub.toJSON() });
         const r = await api('POST', '/api/push/test');
-        showPushHint(r.sent ? 'On. A test notification is on its way. You’ll get one when an agent needs you or finishes, unless omnibots is open.' : 'Subscribed, but the test didn’t send.');
+        showPushHint(r.sent ? 'On. A test notification is on its way. You’ll get one when an agent needs your OK or finishes, unless omnibots is open on this device.' : 'On, but the test notification didn’t send. Try turning it off and on again.');
       } else {
         const sub = await swReg.pushManager.getSubscription();
         if (sub) { await api('POST', '/api/push/unsubscribe', { endpoint: sub.endpoint }); await sub.unsubscribe(); }
@@ -1368,6 +1515,7 @@
         case 'hello': {
           const d = msg.data;
           renderHost(d.host);
+          refreshMachines(); // also catches up after a reconnect
           renderAgentsInstalled(d.agents);
           activity.innerHTML = '';
           d.events.forEach(addEvent);
@@ -1392,6 +1540,7 @@
         case 'shot': renderComputer({ lastShot: msg.data }); break;
         case 'computer': renderComputer(msg.data); break;
         case 'automations': renderAutomations(msg.data); break;
+        case 'machines': M?.setList(msg.data); renderMachine(); break;
         case 'pong': {
           const rtt = Math.round(performance.now() - msg.t);
           $('#rtt').textContent = rtt + ' ms';

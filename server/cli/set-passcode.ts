@@ -12,4 +12,4 @@ await setPasscode(passcode);
 const sessions = listSessions();
 for (const s of sessions) deleteSession(s.id);
 logEvent('security', `Passcode changed on the host; ${sessions.length} device(s) signed out`);
-console.log(`Passcode saved.${sessions.length ? ` Signed out ${sessions.length} device(s).` : ''}`);
+console.log(`Passcode saved.${sessions.length ? ` Signed out ${sessions.length} device${sessions.length === 1 ? '' : 's'}; sign in again with the new passcode.` : ''}`);

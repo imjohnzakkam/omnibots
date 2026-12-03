@@ -9,29 +9,37 @@
 <link rel="manifest" href="/assets/manifest.webmanifest" />
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml" />
 <link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32" />
+<link rel="icon" href="/assets/favicon.ico" sizes="16x16 32x32 48x48" />
 <link rel="apple-touch-icon" href="/assets/icon-180.png" />
 <title>Sign in · omnibots</title>
 <script src="/assets/theme.js"></script>
+<link rel="stylesheet" href="/assets/omni.css" />
 <link rel="stylesheet" href="/assets/app.css" />
 </head>
-<body style="overflow:auto">
-<div class="login-wrap">
-  <form class="login" id="form" autocomplete="on">
-    <div>
-      <h1>omnibots<span>.</span></h1>
-      <p id="sub">Sign in to your Mac.</p>
-    </div>
-    <div id="setupNote" hidden>
-      <p>No passcode is set yet. On the host Mac, run this in Terminal:</p>
-      <p style="margin-top:8px"><code>~/omnibots/bin/omnibots passcode</code></p>
-    </div>
-    <!-- username field lets password managers save the passcode against this site -->
-    <input type="text" name="username" value="omnibots" autocomplete="username" hidden />
-    <input type="password" id="passcode" name="password" placeholder="Passcode" autocomplete="current-password" required autofocus />
-    <div class="error" id="error" role="alert"></div>
-    <button class="primary" id="submit" type="submit">Sign in</button>
-  </form>
+<body class="login-page">
+<div class="login-shell">
+  <header class="login-nav">
+    <span class="lockup"><span class="brand-mark" id="navMark"></span><span class="wordmark">omnibots</span></span>
+  </header>
+  <main class="login-main">
+    <div class="login-stage" id="stage" role="img" aria-label="Omni, ready"></div>
+    <form class="login" id="form" autocomplete="on">
+      <div class="login-copy">
+        <h1 id="sub">Sign in to your Mac.</h1>
+      </div>
+      <div id="setupNote" hidden>
+        <p>No passcode yet. To set one, run this in Terminal on the Mac that hosts omnibots:</p>
+        <p style="margin-top:8px"><code>~/omnibots/bin/omnibots passcode</code></p>
+      </div>
+      <!-- username field lets password managers save the passcode against this site -->
+      <input type="text" name="username" value="omnibots" autocomplete="username" hidden />
+      <input type="password" id="passcode" name="password" placeholder="Passcode" aria-label="Passcode" autocomplete="current-password" required autofocus />
+      <div class="error" id="error" role="alert"></div>
+      <button class="primary" id="submit" type="submit">Sign in</button>
+    </form>
+  </main>
 </div>
+<script src="/assets/omni.js"></script>
 <script src="/assets/login.js"></script>
 </body>
 </html>

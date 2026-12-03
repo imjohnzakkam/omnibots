@@ -12,10 +12,13 @@
 <link rel="manifest" href="/assets/manifest.webmanifest" />
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml" />
 <link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32" />
+<link rel="icon" href="/assets/favicon.ico" sizes="16x16 32x32 48x48" />
 <link rel="apple-touch-icon" href="/assets/icon-180.png" />
 <title>omnibots</title>
 <script src="/assets/theme.js"></script>
+<link rel="stylesheet" href="/assets/omni.css" />
 <link rel="stylesheet" href="/assets/app.css" />
+<link rel="stylesheet" href="/assets/machines.css" />
 </head>
 <body data-mtab="chat">
 
@@ -31,8 +34,8 @@
       <svg class="icon" viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
       <i class="badge-dot" id="drawerBadge" hidden></i>
     </button>
-    <div class="m-title" id="mTitle"><span class="wordmark">omnibots<span>.</span></span></div>
-    <button class="icon-btn m-update" id="mUpdateBtn" aria-label="Update omnibots" title="Update available" hidden>
+    <div class="m-title"><span class="brand-mark" data-omni-live></span><span class="m-title-text" id="mTitle"><span class="wordmark">omnibots</span></span></div>
+    <button class="icon-btn m-update" id="mUpdateBtn" aria-label="Reload to update omnibots" title="New version ready. Reload to update." hidden>
       <svg class="icon" viewBox="0 0 24 24" style="width:19px;height:19px"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg>
       <i class="update-dot"></i>
     </button>
@@ -44,21 +47,22 @@
   <!-- Sidebar -->
   <aside class="sidebar">
     <div class="brand">
-      <div class="wordmark">omnibots<span>.</span></div>
+      <div class="lockup"><span class="brand-mark" data-omni-live></span><span class="wordmark">omnibots</span></div>
       <button class="icon-btn" id="sideCollapse" aria-label="Hide sidebar" title="Hide sidebar (⌘\)">
         <svg class="icon" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9 4.5v15"/></svg>
       </button>
     </div>
 
-    <div class="host">
-      <div class="host-icon">
-        <svg class="icon" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.6"/><path d="M2 19h20"/></svg>
-      </div>
-      <div class="host-meta">
-        <div class="host-name" data-host-name>Connecting…</div>
-        <div class="host-sub"><i class="dot" data-conn-dot></i><span id="connText">Connecting</span></div>
-      </div>
-    </div>
+    <button class="host" id="hostBtn" type="button" aria-haspopup="dialog" aria-controls="machineModal" title="Machine name, icon and colour">
+      <span class="host-icon" id="hostGlyph">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.6"/><path d="M2 19h20"/></svg>
+      </span>
+      <span class="host-meta">
+        <span class="host-name" data-host-name>Connecting…</span>
+        <span class="host-sub"><i class="dot" data-conn-dot></i><span id="connText">Connecting</span></span>
+      </span>
+      <svg class="icon host-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
+    </button>
 
     <button class="btn-new" id="newChat">
       <svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
@@ -89,7 +93,7 @@
     </div>
 
     <div class="sidebar-foot">
-      <button class="icon-btn" id="themeToggle" aria-label="Switch light or dark">
+      <button class="icon-btn" id="themeToggle" aria-label="Switch light or dark mode" title="Switch light or dark mode">
         <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
       </button>
       <span style="flex:1"></span>
@@ -123,10 +127,10 @@
     </div>
 
     <div class="composer-wrap">
-      <div class="banner" id="offlineBanner"><span class="spinner"></span>Connection lost. Reconnecting…</div>
+      <div class="banner" id="offlineBanner"><span class="spinner"></span><span>Can’t reach <span data-host-name>your Mac</span>. Reconnecting…</span></div>
       <div class="composer" id="composer">
         <div class="attach-row" id="attachRow" hidden></div>
-        <textarea id="input" rows="1" placeholder="Give your agent a task…"></textarea>
+        <textarea id="input" rows="1" placeholder="Give the agent a task…"></textarea>
         <div class="composer-row">
           <button class="c-btn" id="plusBtn" aria-label="Project and tools" aria-haspopup="dialog" aria-expanded="false">
             <svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
@@ -134,7 +138,7 @@
           <div class="c-pills" id="pills"></div>
           <span class="spacer"></span>
           <button class="effort-pill" id="modelBtn" aria-haspopup="dialog" aria-expanded="false" title="Model and thinking">
-            <span class="dim" id="pillModel"></span><span id="pillEffort">Effort</span><svg class="icon chev" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg>
+            <span class="dim" id="pillModel"></span><span id="pillEffort">Thinking</span><svg class="icon chev" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg>
           </button>
           <button class="send" id="send" disabled aria-label="Send"><svg class="icon" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
           <button class="send stop" id="stop" hidden aria-label="Stop"><svg class="icon" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none"/></svg></button>
@@ -152,7 +156,7 @@
               <div class="ep-think-head">
                 <span>Thinking</span>
                 <span class="ep-think-val"><b id="thinkVal">Medium</b>
-                  <button class="ep-reset" id="epReset" aria-label="Back to the default" title="Back to the default"><svg class="icon" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg></button>
+                  <button class="ep-reset" id="epReset" aria-label="Reset to default" title="Reset to default"><svg class="icon" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg></button>
                 </span>
               </div>
               <div class="ep-slider" id="thinkSlider">
@@ -184,12 +188,12 @@
           </label>
           <label class="pop-row">
             <span class="pop-ico"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span>
-            <span class="pop-text"><span>Computer use</span><small>See and control this Mac's screen</small></span>
+            <span class="pop-text"><span>Computer use</span><small>See and control this Mac’s screen</small></span>
             <input type="checkbox" class="switch" id="cuSwitch" />
           </label>
           <label class="pop-row">
             <span class="pop-ico"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
-            <span class="pop-text"><span>Auto-approve</span><small id="autoNote">Asks only when something looks risky</small></span>
+            <span class="pop-text"><span>Auto-approve</span><small id="autoNote">Asks you only about risky actions</small></span>
             <input type="checkbox" class="switch" id="autoSwitch" />
           </label>
         </div>
@@ -227,7 +231,7 @@
       </div>
 
       <div class="section" data-sec="system">
-        <div class="section-label"><span>Host system</span><span id="uptime"></span></div>
+        <div class="section-label"><span>System</span><span id="uptime"></span></div>
         <div class="metrics">
           <div class="metric">
             <div class="metric-top"><span>CPU</span><span id="chip"></span></div>
@@ -266,7 +270,7 @@
       </div>
 
       <div class="section" data-sec="agents">
-        <div class="section-label"><span>Agents on this Mac</span><span id="agentCount"></span></div>
+        <div class="section-label"><span>Installed agents</span><span id="agentCount"></span></div>
         <div class="list" id="agents"><div class="empty">Looking for agents…</div></div>
       </div>
 
@@ -280,7 +284,7 @@
   <nav class="tabbar">
     <button class="tab on" data-tab="chat"><svg class="icon" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.7 7.1L4 20l1-4.1A8 8 0 1 1 20 12z"/></svg>Chat</button>
     <button class="tab" data-tab="agents"><svg class="icon" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3"/><circle cx="17" cy="10" r="2.3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M14.5 19a4 4 0 0 1 6.5-3"/></svg>Agents<i class="tab-badge" id="tabBadge" hidden></i></button>
-    <button class="tab" data-tab="system"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.6"/><path d="M2 19h20"/></svg>Mac</button>
+    <button class="tab" data-tab="system"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.6"/><path d="M2 19h20"/></svg>Machine</button>
   </nav>
 </div>
 
@@ -299,7 +303,7 @@
 
 <!-- Automation editor -->
 <div class="modal-scrim" id="autoModal" hidden>
-  <form class="modal" id="autoForm" autocomplete="off">
+  <form class="modal" id="autoForm" autocomplete="off" role="dialog" aria-modal="true" aria-labelledby="autoHeading">
     <div class="modal-head"><b id="autoHeading">New automation</b>
       <button type="button" class="icon-btn" id="autoClose" aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
@@ -325,8 +329,8 @@
       <label class="field span-2"><span>Thinking</span><select name="effort"></select></label>
     </div>
     <label class="field"><span>Project</span><select name="cwd"></select></label>
-    <label class="toggle-row"><span>Computer use<small>See and control the Mac's screen</small></span><input type="checkbox" class="switch" name="computerUse" /></label>
-    <label class="toggle-row"><span>Auto-approve<small>Asks only when something looks risky</small></span><input type="checkbox" class="switch" name="auto" /></label>
+    <label class="toggle-row"><span>Computer use<small>See and control this Mac’s screen</small></span><input type="checkbox" class="switch" name="computerUse" /></label>
+    <label class="toggle-row"><span>Auto-approve<small>Asks you only about risky actions</small></span><input type="checkbox" class="switch" name="auto" /></label>
     <label class="toggle-row"><span>On<small id="autoNext"></small></span><input type="checkbox" class="switch" name="enabled" checked /></label>
     <div class="form-error" id="autoError"></div>
     </div>
@@ -339,7 +343,19 @@
   </form>
 </div>
 
+<!-- Machine identity editor -->
+<div class="modal-scrim" id="machineModal" hidden>
+  <div class="modal sheet" role="dialog" aria-modal="true" aria-labelledby="machineHeading">
+    <div class="modal-head"><b id="machineHeading">This machine</b>
+      <button type="button" class="icon-btn" id="machineClose" aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="modal-body" id="machineBody"><div class="empty">Loading…</div></div>
+  </div>
+</div>
+
 <script src="/assets/logos.js"></script>
+<script src="/assets/omni.js"></script>
+<script src="/assets/machines.js"></script>
 <script src="/assets/app.js"></script>
 </body>
 </html>

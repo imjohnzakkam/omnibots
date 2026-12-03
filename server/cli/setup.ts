@@ -22,7 +22,9 @@ for (const c of checks) console.log(formatCheck(c));
 const failed = checks.filter((c) => c.status === 'fail');
 
 if (checkOnly) {
-  console.log(failed.length ? `\n${failed.length} problem(s) to fix before omnibots can run.` : '\nReady.');
+  console.log(failed.length
+    ? `\n${failed.length} problem${failed.length === 1 ? '' : 's'} to fix before omnibots can run. Follow the → steps above.`
+    : '\nReady. Nothing blocks omnibots on this Mac.');
   process.exit(failed.length ? 1 : 0);
 }
 if (failed.length) {
@@ -38,7 +40,7 @@ try {
   } else {
     let passcode: string | null = null;
     for (let i = 0; i < 3 && !passcode; i++) passcode = await askNewPasscode();
-    if (!passcode) throw new Error('No passcode set.');
+    if (!passcode) throw new Error('No passcode set. Nothing was changed.');
     await setPasscode(passcode);
     const sessions = listSessions();
     for (const s of sessions) deleteSession(s.id);
@@ -51,7 +53,7 @@ try {
   const running = await serverResponds();
   if (await confirm(running ? '  omnibots is running. Reinstall and restart the service?' : '  Install omnibots as a background service (starts at login)?', !running)) {
     const r = spawnSync(join(ROOT, 'scripts/install-launchd.sh'), { stdio: 'inherit' });
-    if (r.status !== 0) throw new Error('The service did not start. See ~/.omnibots/logs/server.log');
+    if (r.status !== 0) throw new Error('The service didn’t start. The log is at ~/.omnibots/logs/server.log');
   } else if (!running) {
     console.log('  Skipped. Start it later with `omnibots start`.');
   }
@@ -72,7 +74,7 @@ try {
       if (await confirm('  Run it now?')) {
         const r = spawnSync(ts, ['serve', '--bg', '--https=8443', String(PORT)], { stdio: 'inherit' });
         serving = r.status === 0;
-        if (!serving) console.log('  That failed. Run the command above yourself (it may need HTTPS enabled for your tailnet in the Tailscale admin console).');
+        if (!serving) console.log('  That didn’t work. Run the command above yourself. It may need HTTPS turned on for your tailnet in the Tailscale admin console.');
       }
       if (!serving) console.log(`  Once it's published, open ${url} on your phone, or run \`omnibots setup\` again for a QR code.`);
     }

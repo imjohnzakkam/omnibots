@@ -41,8 +41,8 @@ function safeName(name: string): string {
 
 export function saveUpload(name: string, mime: string, base64: string): Upload {
   const data = Buffer.from(base64, 'base64');
-  if (!data.length) throw Object.assign(new Error('Empty file'), { status: 400 });
-  if (data.length > MAX_UPLOAD_BYTES) throw Object.assign(new Error('Files can be at most 20 MB'), { status: 413 });
+  if (!data.length) throw Object.assign(new Error('That file is empty.'), { status: 400 });
+  if (data.length > MAX_UPLOAD_BYTES) throw Object.assign(new Error('Files can be up to 20 MB.'), { status: 413 });
   const id = randomUUID();
   const clean = safeName(name);
   const ext = extname(clean).toLowerCase();

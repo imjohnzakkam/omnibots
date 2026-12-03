@@ -26,6 +26,17 @@ db.exec(`
     kind     TEXT NOT NULL,
     message  TEXT NOT NULL
   );
+
+  -- Machine identity (server/machines.ts). 'local' is the hub Mac (docs/multi-machine.md).
+  -- NULL means "use the default": the detected computer name, the glyph for the hardware, no colour.
+  CREATE TABLE IF NOT EXISTS machines (
+    id          TEXT PRIMARY KEY,
+    name        TEXT,
+    glyph       TEXT,
+    color       TEXT,
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL
+  );
 `);
 
 export type EventRow = { id: number; ts: number; kind: string; message: string };

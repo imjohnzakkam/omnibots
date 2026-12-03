@@ -158,7 +158,7 @@ export const agentName = (id: AgentId) => (id === 'codex' ? 'Codex' : 'Claude Co
 export function createConversation(input: NewConversation): Conversation {
   const id = randomUUID();
   const now = Date.now();
-  const title = (input.title ?? input.prompt).replace(/\s+/g, ' ').trim().slice(0, 80) || 'New conversation';
+  const title = (input.title ?? input.prompt).replace(/\s+/g, ' ').trim().slice(0, 80) || 'New chat';
   q.insertConv.run(id, title, input.agent, input.model ?? null, input.effort ?? null, input.cwd, input.access, input.computerUse ? 1 : 0, input.automationId ?? null, now, now);
   const conv = getConversation(id)!;
   bus.emit('conversation', conv);
@@ -181,10 +181,10 @@ export function startTurn(
   overrides: { model?: string; effort?: string; computerUse?: boolean; access?: AccessLevel; attachments?: Upload[] } = {},
 ): void {
   let conv = getConversation(conversationId);
-  if (!conv) throw Object.assign(new Error('Conversation not found'), { status: 404 });
-  if (active.has(conversationId)) throw Object.assign(new Error('This conversation is already running'), { status: 409 });
+  if (!conv) throw Object.assign(new Error('That chat no longer exists.'), { status: 404 });
+  if (active.has(conversationId)) throw Object.assign(new Error('This chat is already running. Wait for it to finish, or stop it first.'), { status: 409 });
   if (active.size >= MAX_CONCURRENT_RUNS) {
-    throw Object.assign(new Error(`${MAX_CONCURRENT_RUNS} agents are already running. Wait for one to finish or stop it.`), { status: 429 });
+    throw Object.assign(new Error(`${MAX_CONCURRENT_RUNS} agents are already running, which is the limit. Wait for one to finish, or stop one.`), { status: 429 });
   }
 
   if (overrides.computerUse != null && Boolean(conv.computer_use) !== overrides.computerUse) {
@@ -245,6 +245,7 @@ export function startTurn(
       saveItem(conversationId, id, 'approval', { ...req, status: 'pending' });
       logEvent('approval', `Waiting for approval: ${req.title}`);
       bus.emit('notify', {
+        agent: agentName(conv!.agent), action: 'needs your OK',
         title: `${agentName(conv!.agent)} needs your OK`,
         body: [req.title, req.detail?.split('\n')[0]].filter(Boolean).join(' · ').slice(0, 180),
         url: `/#c=${conversationId}`,
@@ -308,8 +309,10 @@ export function startTurn(
     logEvent('agent', `${adapter.id === 'codex' ? 'Codex' : 'Claude Code'} ${result.status}: ${conv.title.slice(0, 60)}`);
     const done = getConversation(conversationId);
     const lastText = getItems(conversationId).filter((i) => i.kind === 'assistant').pop()?.data.text as string | undefined;
+    const action = result.status === 'failed' ? 'stopped with an error' : result.status === 'interrupted' ? 'stopped' : 'finished';
     bus.emit('notify', {
-      title: result.status === 'failed' ? `${agentName(conv.agent)} hit a problem` : result.status === 'interrupted' ? `${agentName(conv.agent)} stopped` : `${agentName(conv.agent)} finished`,
+      agent: agentName(conv.agent), action,
+      title: `${agentName(conv.agent)} ${action}`,
       body: `${done?.title ?? conv.title}${result.error ? ` · ${result.error}` : lastText ? ` · ${lastText.replace(/\s+/g, ' ')}` : ''}`.slice(0, 200),
       url: `/#c=${conversationId}`,
       tag: `done-${conversationId}`,
@@ -326,7 +329,7 @@ export function startTurn(
       } catch (err) {
         // Recording failed (disk full, a bug…). Never leave the chat stuck as "running".
         active.delete(conversationId);
-        const error = `omnibots could not record the end of this run: ${(err as Error).message}`;
+        const error = `omnibots couldn’t save the end of this run: ${(err as Error).message}`;
         try { setStatus(conversationId, 'error', { error }); } catch { /* nothing more we can do */ }
         logEvent('agent', error);
         return { status: 'failed', error } satisfies TurnResult;
@@ -361,7 +364,7 @@ export async function cancelTurn(conversationId: string, waitMs = 5_000): Promis
   if (!answer.accepted) {
     const error = answer.error ?? 'no reason given';
     if (active.get(conversationId) === run) {
-      saveItem(conversationId, `n-${randomUUID()}`, 'notice', { text: `${agentName(conv.agent)} did not accept the stop request (${error}). It is still running.` });
+      saveItem(conversationId, `n-${randomUUID()}`, 'notice', { text: `${agentName(conv.agent)} didn’t accept the stop request (${error}) and is still running.` });
     }
     logEvent('security', `Stop refused by ${agentName(conv.agent)}: ${conv.title.slice(0, 60)} (${error})`);
     return { conversationId, outcome: active.get(conversationId) === run ? 'refused' : outcomeOf(await within(run.finished, 0)), error };
@@ -410,7 +413,7 @@ export async function cancelAll(waitMs = STOP_WAIT_MS): Promise<StopAllSummary> 
     const parts = [`${summary.stopped} stopped`];
     if (summary.finished) parts.push(`${summary.finished} finished on their own first`);
     if (summary.failed) parts.push(`${summary.failed} ended with an error`);
-    if (summary.stillRunning) parts.push(`${summary.stillRunning} STILL RUNNING`);
+    if (summary.stillRunning) parts.push(`${summary.stillRunning} still running`);
     logEvent('security', `Emergency stop: ${parts.join(', ')}`);
   }
   return summary;
@@ -437,7 +440,7 @@ function recoverAfterRestart(): void {
   const stale = db.prepare(`UPDATE items SET data = json_set(data, '$.status', 'cancelled')
                             WHERE kind = 'approval' AND json_extract(data, '$.status') = 'pending'`).run();
   for (const { id } of interrupted) {
-    saveItem(id, `n-${randomUUID()}`, 'notice', { text: 'omnibots restarted while this was running, so the run was stopped. Send a message to continue.' });
+    saveItem(id, `n-${randomUUID()}`, 'notice', { text: 'omnibots restarted while this was running, so the run stopped. Send a message to continue.' });
   }
   if (interrupted.length || Number(stale.changes)) {
     logEvent('agent', `Recovered after restart: ${interrupted.length} run(s) marked stopped, ${Number(stale.changes)} approval(s) cancelled`);

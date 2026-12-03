@@ -1,0 +1,41 @@
+/* Omni flat glyph states. Markup comes from Omni.svg() in /assets/omni.js; the state lives in
+   data-state on the <svg class="omni-glyph">. Ink is currentColor. */
+.omni-glyph { display: inline-block; vertical-align: middle; overflow: visible; flex: none; }
+.omni-glyph:not([width]) { width: 1em; height: 1em; }
+.omni-glyph .omni-body, .omni-glyph .omni-gaze, .omni-glyph .omni-eye { transform-box: fill-box; transform-origin: center; }
+
+/* Idle: an occasional blink */
+.omni-glyph[data-state="idle"] .omni-eye { animation: omni-blink 5.4s linear infinite; }
+@keyframes omni-blink { 0%, 37%, 44%, 100% { transform: scaleY(1); } 40%, 41% { transform: scaleY(.16); } }
+
+/* Working: the gaze tracks along, a subtle loop */
+.omni-glyph[data-state="working"] .omni-gaze { animation: omni-track 2.8s ease-in-out infinite; }
+@keyframes omni-track { 0%, 100% { transform: translateX(0); } 30%, 50% { transform: translateX(1px); } 75%, 85% { transform: translateX(-.75px); } }
+
+/* Needs you: eyes open wide and the face lifts once */
+.omni-glyph[data-state="needs"] .omni-eye { transform: scaleY(1.22); }
+.omni-glyph[data-state="needs"] .omni-body { animation: omni-lift .65s ease-out both; }
+@keyframes omni-lift { 0% { transform: translateY(0); } 41% { transform: translateY(-1.1px); } 70% { transform: translateY(-.55px); } 100% { transform: translateY(-.68px); } }
+
+/* Done: a slow acknowledging blink that settles into a soft squint */
+.omni-glyph[data-state="done"] .omni-eye { animation: omni-ack .7s ease-out both; }
+.omni-glyph[data-state="done"] .omni-body { animation: omni-settle .7s ease-in-out both; }
+@keyframes omni-ack { 0% { transform: scaleY(1); } 31%, 43% { transform: scaleY(.2); } 73%, 100% { transform: scaleY(.62) translateY(.32px); } }
+@keyframes omni-settle { 0%, 100% { transform: translateY(0); } 35% { transform: translateY(.72px); } }
+
+/* Problem: eyes droop a little and look down. Concerned, not alarmed */
+.omni-glyph[data-state="problem"] .omni-eye { animation: omni-droop .6s ease-out both; }
+@keyframes omni-droop { from { transform: scaleY(1); } to { transform: translateY(.5px) scaleY(.7); } }
+
+/* Stopped: eyes closed flat */
+.omni-glyph[data-state="stopped"] .omni-eye { animation: omni-close .4s ease-in both; }
+@keyframes omni-close { from { transform: scaleY(1); } to { transform: translateY(.6px) scaleY(.14); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .omni-glyph * { animation: none !important; }
+  .omni-glyph[data-state="working"] .omni-gaze { transform: translateX(.6px); }
+  .omni-glyph[data-state="needs"] .omni-body { transform: translateY(-.68px); }
+  .omni-glyph[data-state="done"] .omni-eye { transform: scaleY(.62) translateY(.32px); }
+  .omni-glyph[data-state="problem"] .omni-eye { transform: translateY(.5px) scaleY(.7); }
+  .omni-glyph[data-state="stopped"] .omni-eye { transform: translateY(.6px) scaleY(.14); }
+}

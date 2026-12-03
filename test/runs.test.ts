@@ -60,7 +60,7 @@ test('stop: a refused interrupt is reported as refused, and the run keeps going'
   assert.equal(r.outcome, 'refused');
   assert.match(r.error ?? '', /not interruptible/);
   assert.equal(status(c.id), 'running');
-  assert.ok(runs.getItems(c.id).some((i) => i.kind === 'notice' && /did not accept the stop request/.test(i.data.text)));
+  assert.ok(runs.getItems(c.id).some((i) => i.kind === 'notice' && /didn’t accept the stop request/.test(i.data.text)));
 
   // The harness carries on and completes: the record must say "completed", not "stopped".
   fake.last.finish({ status: 'completed' });

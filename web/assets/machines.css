@@ -1,0 +1,142 @@
+/* Machine identity: palette, chips, agent chips and the editor. Used with machines.js.
+ *
+ * Palette. Eight optional colours a user can give a machine; "none" draws the glyph in ink.
+ * The hue families start from Paul Tol's "muted" scheme (built for colour-vision deficiency),
+ * minus its green, which sits on top of --ok. Each colour was then re-tuned separately for each
+ * theme so it is at least 3:1 against --surface and --surface-2 (WCAG 1.4.11, non-text), which
+ * Tol's light pastels are not on white. The tuning kept, in each theme:
+ *   - every pair of colours, and each colour against ink, at least ~13 CIEDE2000 apart under
+ *     simulated protanopia and deuteranopia (Machado 2009, full severity), ~11 under tritanopia,
+ *     and ~17 with typical vision;
+ *   - every colour at least ~15 CIEDE2000 from the status colours (--ok, --warn, --danger, --attention).
+ * Lightness differs a lot between neighbours (for example gold vs olive, teal vs ocean), because
+ * lightness survives every form of CVD. Colour is never the only cue: chips always show the
+ * glyph and the name, and the editor names the selected colour in text.
+ */
+:root {
+  --machine-berry: #740f3f;
+  --machine-clay: #7d634c;
+  --machine-gold: #a67a1f;
+  --machine-olive: #2f5200;
+  --machine-teal: #4a8e80;
+  --machine-ocean: #2a6a76;
+  --machine-violet: #8e56fc;
+  --machine-plum: #640990;
+}
+[data-theme="dark"] {
+  --machine-berry: #da124c;
+  --machine-clay: #f9cfaa;
+  --machine-gold: #c59f2d;
+  --machine-olive: #d4e03a;
+  --machine-teal: #4eafa3;
+  --machine-ocean: #377983;
+  --machine-violet: #8056e9;
+  --machine-plum: #d694ff;
+}
+
+/* Any element with data-mcolor sets --m-color for the glyph and swatch inside it. */
+[data-mcolor="berry"] { --m-color: var(--machine-berry); }
+[data-mcolor="clay"] { --m-color: var(--machine-clay); }
+[data-mcolor="gold"] { --m-color: var(--machine-gold); }
+[data-mcolor="olive"] { --m-color: var(--machine-olive); }
+[data-mcolor="teal"] { --m-color: var(--machine-teal); }
+[data-mcolor="ocean"] { --m-color: var(--machine-ocean); }
+[data-mcolor="violet"] { --m-color: var(--machine-violet); }
+[data-mcolor="plum"] { --m-color: var(--machine-plum); }
+
+/* Same stroke rules as .icon in app.css, repeated so the glyphs also work without it. */
+.m-glyph {
+  width: 16px; height: 16px; flex: none;
+  fill: none; stroke: var(--m-color, currentColor); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ---------- Machine chip ---------- */
+.m-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0;
+  padding: 3px 9px 3px 7px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--border-strong);
+  color: var(--text); font-size: 12.5px; font-weight: 550; line-height: 1.3; vertical-align: middle;
+}
+.m-chip--plain { padding: 0; border: 0; background: none; border-radius: 0; }
+.m-chip--sm { font-size: 11.5px; gap: 5px; padding: 2px 7px 2px 5px; }
+.m-chip--sm .m-glyph { width: 14px; height: 14px; }
+.m-chip--lg { font-size: 14px; font-weight: 600; gap: 8px; padding: 6px 12px 6px 9px; }
+.m-chip--lg .m-glyph { width: 20px; height: 20px; }
+.m-chip--plain.m-chip--sm, .m-chip--plain.m-chip--lg { padding: 0; }
+.m-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-swatch {
+  width: 8px; height: 8px; border-radius: 50%; flex: none;
+  background: var(--m-color, transparent); box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+/* ---------- Agent on a machine ---------- */
+/* Two halves: the vendor's mark in neutral ink on a recessed surface, a hairline, then our machine
+   glyph in its colour. Vendor marks never take a machine colour and never share a frame edge. */
+.m-agent-chip {
+  display: inline-flex; align-items: stretch; max-width: 100%; min-width: 0; vertical-align: middle;
+  border: 1px solid var(--border-strong); border-radius: 999px; overflow: hidden;
+  background: var(--surface); color: var(--text); font-size: 12.5px; font-weight: 550; line-height: 1.3;
+}
+.m-agent-side, .m-machine-side { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 9px; }
+.m-agent-side { background: var(--surface-2); color: var(--text); padding-left: 8px; flex: none; }
+.m-machine-side { padding-left: 7px; }
+.m-agent-chip--compact .m-agent-side { padding-right: 7px; }
+.m-agent-mark { display: inline-grid; place-items: center; width: 14px; height: 14px; flex: none; color: var(--text); }
+.m-agent-mark .logo, .m-agent-mark svg { width: 14px; height: 14px; display: block; }
+.m-agent-initial { font-size: 10px; font-weight: 700; }
+.m-divider { width: 1px; flex: none; background: var(--border-strong); }
+
+/* ---------- Editor ---------- */
+.m-picker { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.m-picker fieldset { border: 0; min-width: 0; }
+.m-picker-preview { min-height: 34px; display: flex; align-items: center; }
+.m-field { display: flex; flex-direction: column; gap: 8px; }
+.m-label { font-size: 12px; font-weight: 600; color: var(--muted); padding: 0; }
+.m-current { font-weight: 500; color: var(--text); margin-left: 4px; }
+.m-name-row { display: flex; gap: 8px; }
+.m-input {
+  flex: 1; min-width: 0; min-height: 44px; padding: 0 12px;
+  font: inherit; font-size: 15px; color: var(--text);
+  background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 10px;
+}
+.m-input:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.m-reset {
+  min-height: 44px; padding: 0 14px; border-radius: 10px; font-size: 13px; color: var(--muted);
+  border: 1px solid var(--border-strong); background: var(--surface);
+}
+.m-reset:hover { color: var(--text); }
+.m-reset:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+.m-grid { display: grid; grid-template-columns: repeat(auto-fill, 44px); gap: 6px; }
+.m-opt { position: relative; display: block; width: 44px; height: 44px; cursor: pointer; }
+.m-opt-face {
+  display: grid; place-items: center; width: 100%; height: 100%;
+  border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+  transition: border-color .12s, background .12s;
+}
+.m-opt-face .m-glyph { width: 20px; height: 20px; stroke: currentColor; }
+.m-opt:hover .m-opt-face { border-color: var(--border-strong); }
+.m-opt input:checked + .m-opt-face { background: var(--surface); border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.m-opt input:focus-visible + .m-opt-face { outline: 2px solid var(--text); outline-offset: 2px; }
+.m-opt--swatch .m-swatch { width: 22px; height: 22px; box-shadow: none; }
+.m-opt--swatch input:checked + .m-opt-face .m-swatch { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--m-color, var(--text)); }
+/* "None": a ring in ink with a slash, so it reads as "no colour" without relying on colour. */
+.m-swatch--none, .m-opt--swatch .m-swatch--none { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text); position: relative; }
+.m-swatch--none::after {
+  content: ""; position: absolute; left: 50%; top: 3px; bottom: 3px; width: 1.5px; margin-left: -0.75px;
+  background: var(--text); transform: rotate(45deg); border-radius: 1px;
+}
+.m-opt--swatch input:checked + .m-opt-face .m-swatch--none { box-shadow: inset 0 0 0 1.5px var(--text), 0 0 0 2px var(--surface), 0 0 0 3.5px var(--text); }
+
+.m-status { min-height: 1.4em; font-size: 12px; color: var(--muted); }
+.m-status--error { color: var(--danger, #b91c1c); }
+
+.m-sr {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.m-opt input.m-sr { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) { .m-opt-face { transition: none; } }
+
+[data-theme="dark"] .m-status--error { color: var(--danger, #f87171); }

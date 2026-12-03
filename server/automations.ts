@@ -66,7 +66,7 @@ export const getAutomation = (id: string) => { const r = q.one.get(id); return r
 
 function parseTime(t: string): [number, number] {
   const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(t);
-  if (!m) throw Object.assign(new Error('Time must look like 08:30'), { status: 400 });
+  if (!m) throw Object.assign(new Error('Enter a time like 08:30.'), { status: 400 });
   return [Number(m[1]), Number(m[2])];
 }
 
@@ -76,15 +76,15 @@ export function validSchedule(s: any): Schedule {
     case 'weekly': {
       parseTime(s.time);
       const day = Number(s.day);
-      if (!Number.isInteger(day) || day < 0 || day > 6) throw Object.assign(new Error('Pick a day of the week'), { status: 400 });
+      if (!Number.isInteger(day) || day < 0 || day > 6) throw Object.assign(new Error('Choose a day of the week.'), { status: 400 });
       return { type: 'weekly', day, time: s.time };
     }
     case 'interval': {
       const hours = Number(s.hours);
-      if (!Number.isInteger(hours) || hours < 1 || hours > 168) throw Object.assign(new Error('Every 1 to 168 hours'), { status: 400 });
+      if (!Number.isInteger(hours) || hours < 1 || hours > 168) throw Object.assign(new Error('Repeat every 1 to 168 hours.'), { status: 400 });
       return { type: 'interval', hours };
     }
-    default: throw Object.assign(new Error('Unknown schedule'), { status: 400 });
+    default: throw Object.assign(new Error('Choose how often it repeats.'), { status: 400 });
   }
 }
 
@@ -145,9 +145,9 @@ export function deleteAutomation(id: string): boolean {
 /** Starts one run now. Returns the new chat's id. */
 export function runAutomation(id: string, reason: 'schedule' | 'manual'): string {
   const a = getAutomation(id);
-  if (!a) throw Object.assign(new Error('Automation not found'), { status: 404 });
+  if (!a) throw Object.assign(new Error('That automation no longer exists.'), { status: 404 });
   if (runningCount() >= MAX_CONCURRENT_RUNS) {
-    throw Object.assign(new Error(`${MAX_CONCURRENT_RUNS} agents are already running`), { status: 429 });
+    throw Object.assign(new Error(`${MAX_CONCURRENT_RUNS} agents are already running, which is the limit. Wait for one to finish, or stop one.`), { status: 429 });
   }
   const conv = createConversation({
     agent: a.agent, model: a.model ?? undefined, effort: a.effort ?? undefined, cwd: a.cwd, access: a.access,
